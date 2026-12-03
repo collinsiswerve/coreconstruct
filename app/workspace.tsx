@@ -229,7 +229,7 @@ export default function Workspace() {
     void refresh();
     return () => window.removeEventListener('popstate', restoreLocation);
   }, []);
-  useEffect(()=>{const up=()=>{setOnline(true);void refresh();},down=()=>setOnline(!!demo);window.addEventListener('online',up);window.addEventListener('offline',down);if(!demo && 'serviceWorker'in navigator)void navigator.serviceWorker.register('/sw.js').catch(()=>{});return()=>{window.removeEventListener('online',up);window.removeEventListener('offline',down);};},[]);
+  useEffect(()=>{const up=()=>{setOnline(true);void refresh();},down=()=>setOnline(!!demo);window.addEventListener('online',up);window.addEventListener('offline',down);if(!demo && 'serviceWorker'in navigator)void navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }).catch(()=>{});return()=>{window.removeEventListener('online',up);window.removeEventListener('offline',down);};},[]);
   useEffect(() => {
     document.documentElement.dataset.theme = displayTheme(state.suite.brand.theme);
     document.documentElement.style.setProperty('--brand-primary', state.suite.brand.primary);

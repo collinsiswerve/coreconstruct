@@ -13,6 +13,7 @@ export function moduleLoader(fixture={}){
  if(file.endsWith('.json'))source='export default '+source;
  source=source.replace(/import\s*\{\s*env\s*\}\s*from\s*['"]cloudflare:workers['"];?/g,'const env=globalThis.__coreconstructTestFixture.env;');
  let js=ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext,jsx:ts.JsxEmit.ReactJSX}}).outputText;
+ js=js.replace(/^\s*import\s*['"][^'"]+\.css['"];?\s*$/gm,'');
  js=js.replace(/(from\s*['"])(\.[^'"]+)(['"])/g,(_,a,spec,b)=>{let dep=resolve(dirname(file),spec);if(!existsSync(dep))dep+=existsSync(dep+'.ts')?'.ts':'.tsx';return a+pathToFileURL(build(dep)).href+b;});writeFileSync(out,js);return out;
  }
  return file=>import(pathToFileURL(build(file)).href);
