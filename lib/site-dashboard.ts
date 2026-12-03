@@ -4,6 +4,10 @@ import type { Role, SuiteState } from './suite-types';
 
 export type DashboardRange = { start: string; end: string };
 
+export function workspaceHomeView(role: string, requested?: string | null) {
+  return requested || (role === 'admin' ? 'company' : 'overview');
+}
+
 export function dashboardRange(start: string, end: string): DashboardRange {
   validDate(start);
   validDate(end);

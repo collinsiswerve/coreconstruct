@@ -6,7 +6,7 @@ import { makeCsv } from '../lib/export';
 import { displayTheme } from '../lib/appearance';
 import { CostOverview, FieldLog, FieldWork, ProgressCard, ProjectPosition } from './site-dashboard';
 import { DashboardRangePicker } from './dashboard-range';
-import { dashboardRange, type DashboardRange } from '../lib/site-dashboard';
+import { dashboardRange, workspaceHomeView, type DashboardRange } from '../lib/site-dashboard';
 import { brandForeground, compactKes, fullDate } from '../lib/display';
 import { Badge, Empty, Status } from './ui';
 import { AccountSignOut } from './account-sign-out';
@@ -22,6 +22,7 @@ import { PilotScorecard } from './pilot-scorecard';
 import { SubscriptionBillingPanel } from './subscription-billing';
 import { WorkspaceBackup } from './workspace-backup';
 import { PortfolioPanel } from './portfolio-panel';
+import { CompanyDashboard } from './company-health';
 import { WorkspaceSetup } from './onboarding';
 import { operationsSampleId } from '../lib/sample-operations';
 import { OperationsTotals } from './operations-review';
@@ -31,10 +32,10 @@ import { normalizeState, enabled, projectFinancials } from '../lib/suite';
 import type { ActionItem, Actor, Module, SuiteState } from '../lib/suite-types';
 import { enqueue, pending, removePending, isQueueable, saveReference, readReference, removeReference, fieldHeaders, FieldRequestError, requireFieldResponse, uploadAttachments, syncPendingDrafts, type PendingCommand, type UploadAttachment } from '../lib/offline';
 type WorkspaceResponse = { state: SuiteState; version: number; actor: Actor; organizations?: {id:string;name:string;role:string}[]; user?: { name: string; email: string }; error?: string;operationApplied?:boolean };
-type View = 'field-log' | 'rfis' | 'tasks' | 'billing' | 'onboarding' | 'portfolio' | 'finance' | 'overview' | 'attendance' | 'wagebills' | 'expenses' | 'reports' | 'people' | 'settings' | SuiteView;
+type View = 'company' | 'field-log' | 'rfis' | 'tasks' | 'billing' | 'onboarding' | 'portfolio' | 'finance' | 'overview' | 'attendance' | 'wagebills' | 'expenses' | 'reports' | 'people' | 'settings' | SuiteView;
 const nav = [{ id: 'overview', label: 'Overview', icon: LayoutDashboard }, { id: 'field-log', label: 'Field log', icon: ClipboardList }, { id: 'rfis', label: 'RFIs', icon: CircleHelp }, { id: 'tasks', label: 'Tasks', icon: ClipboardList }, { id: 'finance', label: 'Project finance', icon: Wallet }, { id: 'site', label: 'Site & brief', icon: MapPin }, { id: 'design', label: 'Drawings & evidence', icon: FileText }, { id: 'boq', label: 'BOQ & allowances', icon: ClipboardList }, { id: 'attendance', label: 'Attendance', icon: UsersRound }, { id: 'wagebills', label: 'Wagebills', icon: Wallet }, { id: 'expenses', label: 'Expenses', icon: ReceiptText }, { id: 'materials', label: 'Materials & store', icon: Building2 }, { id: 'variations', label: 'Variations', icon: FileText }, { id: 'reports', label: 'Weekly report', icon: BarChart3 }, { id: 'client-portal', label: 'Client trust portal', icon: ShieldCheck }] as const;
 function download(name: string, body: string, type: string) { const url = URL.createObjectURL(new Blob([body], { type })); const a = document.createElement('a'); a.href = url; a.download = name; a.click(); URL.revokeObjectURL(url); }
-const views: readonly View[] = ['field-log', 'rfis', 'tasks', 'overview', 'portfolio', 'finance', 'site', 'design', 'boq', 'attendance',
+const views: readonly View[] = ['company', 'field-log', 'rfis', 'tasks', 'overview', 'portfolio', 'finance', 'site', 'design', 'boq', 'attendance',
   'wagebills', 'expenses', 'materials', 'variations', 'reports', 'client-portal', 'pilot', 'onboarding',
   'team', 'people', 'billing', 'settings', 'configuration'];
 
@@ -89,7 +90,7 @@ export default function Workspace() {
   const updateWeek = state.reports.find(note => note.id === clientUpdatesSampleId + ':report')?.weekStart;
   const sampleWeek = operationsSample && addDays(monday(dateKey(new Date(operationsSample.createdAt))), -7);
   const viewModule:Partial<Record<View,Module>>={design:'design',boq:'boq',attendance:'wages',wagebills:'wages',people:'wages',materials:'materials',variations:'variations','client-portal':'portal',reports:'portal'};
-  function visible(v:View){if(v==='billing')return canBilling;if(demo?.billing)return false;if(v==='onboarding'||v==='team')return !!canSetup;if(v==='settings'||v==='configuration')return actor?.role==='admin';if(v==='portfolio')return !!portfolio&&['admin','pm'].includes(role);if(v==='finance')return canViewProjectFinance(role);if(v==='pilot')return office;if(v==='field-log')return ['admin','pm','foreman','architect'].includes(role);if(role==='finance'||role==='accounts')return v==='overview';const mod=viewModule[v];if(mod&&!(selected?enabled(state,selected,mod):state.suite.modules[mod]))return false;if(role==='client')return v==='overview';if(role==='architect')return ['overview','site','design','rfis','tasks','pilot'].includes(v);if(role==='foreman')return !['boq','variations','client-portal','settings','team'].includes(v);return true;}
+  function visible(v:View){if(v==='company')return actor?.role==='admin'&&!demo?.billing;if(v==='billing')return canBilling;if(demo?.billing)return false;if(v==='onboarding'||v==='team')return !!canSetup;if(v==='settings'||v==='configuration')return actor?.role==='admin';if(v==='portfolio')return !!portfolio&&['admin','pm'].includes(role);if(v==='finance')return canViewProjectFinance(role);if(v==='pilot')return office;if(v==='field-log')return ['admin','pm','foreman','architect'].includes(role);if(role==='finance'||role==='accounts')return v==='overview';const mod=viewModule[v];if(mod&&!(selected?enabled(state,selected,mod):state.suite.modules[mod]))return false;if(role==='client')return v==='overview';if(role==='architect')return ['overview','site','design','rfis','tasks','pilot'].includes(v);if(role==='foreman')return !['boq','variations','client-portal','settings','team'].includes(v);return true;}
   const canReadCosts = ['admin', 'pm', 'finance'].includes(role) && online;
   const canField = ['admin', 'pm', 'foreman', 'architect'].includes(role);
   const projectActions = state.suite.actions.filter(item => item.projectId === selected);
@@ -154,7 +155,7 @@ export default function Workspace() {
       if (demo) return;
       if (openedWorkspace.current !== data.actor.organizationId) {
         openedWorkspace.current = data.actor.organizationId;
-        if (data.actor.role === 'admin' && !workspaceLocation().view && !next.projects.length) setView('onboarding');
+        if (!workspaceLocation().view) setView(workspaceHomeView(data.actor.role) as View);
       }
       const key=data.actor.id+':'+data.actor.organizationId;
       sessionStorage.removeItem('cc-field-session');
@@ -217,7 +218,7 @@ export default function Workspace() {
     setOnline(!!demo || navigator.onLine);
     function restoreLocation() {
       const route = workspaceLocation();
-      setView(homeView === 'billing' ? 'billing' : route.view ?? homeView);
+      setView(homeView === 'billing' ? 'billing' : route.view ?? (!demo && activeActor.current ? workspaceHomeView(activeActor.current.role) as View : homeView));
       setProjectId(route.project || localStorage.getItem(projectKey) || demo?.scorecard?.projectId || '');
       if (route.week) setWeek(route.week);
       setChartRange(route.range || null);
@@ -398,15 +399,15 @@ export default function Workspace() {
   }
   const requireProject = <Empty title="Start with one project" text="Create a project to record attendance, review costs and prepare your weekly report." action={<button className="btn primary" onClick={() => open('project')}><Plus size={16} />Create project</button>} />;
   function payButton(type: 'wagebill' | 'expense', item: Wagebill | Expense) { const total = type === 'wagebill' ? (item as Wagebill).payableCents : (item as Expense).amountCents, balance = total - paidFor(state, type, item.id); return !canFinance||item.status !== 'approved' ? null : balance > 0 ? <button className="btn small" onClick={() => open('payment', { targetType: type, targetId: item.id, balance })}>Record payment</button> : <Badge tone="green"><Check size={12} />Settled</Badge>; }
-  const title = { 'field-log': 'Field log', rfis: 'RFIs', tasks: 'Project tasks', billing: 'Subscription billing', onboarding: 'Workspace setup', portfolio: 'Project portfolio', finance: 'Project finance', overview: 'Project overview', attendance: 'Daily attendance', wagebills: 'Weekly wagebills', expenses: 'Site expenses', reports: 'Weekly report', people: 'Your site team', settings: 'Workspace settings',site:'Site & client brief',design:'Drawings & site evidence',boq:'BOQ & allowances',materials:'Materials & site store',variations:'Variations & decisions','client-portal':'Client trust portal',team:'Team & project access',pilot:'Pilot results',configuration:'Firm configuration' }[view];
-  const desc = { 'field-log': 'Attendance, expenses, evidence and site actions for the selected week.', rfis: 'Questions, responsible people and due dates.', tasks: 'Open actions, instructions and snagging.', billing: 'Rehearse the firm’s CoreConstruct subscription, from first invoice to renewal.', onboarding: 'Set up your firm and take the first project through a weekly close.', portfolio: 'Ten fictional projects started from 2022 to 2026. Review project records and open each client page.', finance: 'Project costs, client billing and tracked cash.', overview: '', attendance: '', wagebills: '', expenses: '', reports: '', people: 'Keep agreed rates and trade details in one place.', settings: 'Manage your firm, project details and data.',site:'The plot, agreed brief and open project actions.',design:'Issue the right revision. Publish reviewed evidence.',boq:'Connect the BOQ to actual resource costs.',materials:'Order, receive, match and issue with a traceable history.',variations:'The exact scope, price and time effect for every decision.','client-portal':'A published view that respects your contract model.',team:'Give each person the access their project needs.',pilot:'Review weekly closes and compare pilot measurements with your existing process.',configuration:'Firm branding and modules.' }[view];
+  const title = { company: 'Company health', 'field-log': 'Field log', rfis: 'RFIs', tasks: 'Project tasks', billing: 'Subscription billing', onboarding: 'Workspace setup', portfolio: 'Project portfolio', finance: 'Project finance', overview: 'Project overview', attendance: 'Daily attendance', wagebills: 'Weekly wagebills', expenses: 'Site expenses', reports: 'Weekly report', people: 'Your site team', settings: 'Workspace settings',site:'Site & client brief',design:'Drawings & site evidence',boq:'BOQ & allowances',materials:'Materials & site store',variations:'Variations & decisions','client-portal':'Client trust portal',team:'Team & project access',pilot:'Pilot results',configuration:'Firm configuration' }[view];
+  const desc = { company: 'Profit, cash and delivery across your firm.', 'field-log': 'Attendance, expenses, evidence and site actions for the selected week.', rfis: 'Questions, responsible people and due dates.', tasks: 'Open actions, instructions and snagging.', billing: 'Rehearse the firm’s CoreConstruct subscription, from first invoice to renewal.', onboarding: 'Set up your firm and take the first project through a weekly close.', portfolio: 'Ten fictional projects started from 2022 to 2026. Review project records and open each client page.', finance: 'Project costs, client billing and tracked cash.', overview: '', attendance: '', wagebills: '', expenses: '', reports: '', people: 'Keep agreed rates and trade details in one place.', settings: 'Manage your firm, project details and data.',site:'The plot, agreed brief and open project actions.',design:'Issue the right revision. Publish reviewed evidence.',boq:'Connect the BOQ to actual resource costs.',materials:'Order, receive, match and issue with a traceable history.',variations:'The exact scope, price and time effect for every decision.','client-portal':'A published view that respects your contract model.',team:'Give each person the access their project needs.',pilot:'Review weekly closes and compare pilot measurements with your existing process.',configuration:'Firm branding and modules.' }[view];
   const financeReview = canViewProfit(role) ? state.suite.finance.reviews[selected] : undefined;
   const forecast = financeReview ? reviewFigures(financeReview).forecastProfit : null;
   function openAction(item: ActionItem) {
     open('action-details', { actionId: item.id, canClose: office || role === 'architect' || item.owner.toLowerCase() === actor?.email.toLowerCase() || item.owner === actor?.name });
   }
   const firmLabel = demo ? state.firm.split(' · ')[0] : state.firm;
-  const hasContext = !loading && view !== 'billing' && view !== 'portfolio' && view !== 'configuration' && (view !== 'onboarding' || !!project);
+  const hasContext = !loading && !['company', 'billing', 'portfolio', 'configuration'].includes(view) && (view !== 'onboarding' || !!project);
   const pendingReview = pendingBills.length + pendingExpenses.length;
   const saveStatus = error ? 'Needs review' : saving ? 'Saving…' : loading ? 'Opening workspace' : !online && outbox.length
     ? `${outbox.length} queued offline` : !online ? 'Offline' : demo ? 'Saved in this browser' : 'Private workspace';
@@ -421,13 +422,14 @@ export default function Workspace() {
     <a className="skip-link" href="#workspace-main">Skip to main content</a>
     <aside id="workspace-navigation" className={'sidebar ' + (menu ? 'is-open' : '')}>
       <button className="icon-button ultra-nav-close" onClick={() => setMenu(false)} aria-label="Close navigation"><X size={22} aria-hidden="true" /></button>
-      <a className="brand" href={demo?.billing ? href('/') : '#'} onClick={e => { if (demo?.billing) return; e.preventDefault(); go('overview'); }} aria-label="CoreConstruct overview">
+      <a className="brand" href={demo?.billing ? href('/') : '#'} onClick={e => { if (demo?.billing) return; e.preventDefault(); go(visible('company') ? 'company' : 'overview'); }} aria-label="CoreConstruct home">
         <span className="brand-mark" aria-hidden="true"><i /><i /><i /></span><span>Core<span>Construct</span></span>
       </a>
       <div className="workspace-label" title={state.firm}>
         <span className="firm-avatar" aria-hidden="true">{state.firm.split(' ').map(n => n[0]).slice(0, 2).join('')}</span>
         <div><strong>{firmLabel}</strong><span>{demo ? 'Sample workspace' : 'Firm workspace'}</span></div>
       </div>
+      {visible('company') && <nav aria-label="Company navigation"><p className="nav-label">Company</p><button className={view === 'company' ? 'active' : ''} aria-current={view === 'company' ? 'page' : undefined} onClick={() => go('company')}><BarChart3 size={18} aria-hidden="true" /><span>Company health</span></button></nav>}
       <nav aria-label="Project navigation">
         <p className="nav-label">Project</p>
         {visible('portfolio') ? <button className={view === 'portfolio' ? 'active' : ''} aria-current={view === 'portfolio' ? 'page' : undefined} onClick={() => go('portfolio')}>
@@ -480,14 +482,14 @@ export default function Workspace() {
               localStorage.setItem('cc-organization', e.target.value);
               sessionStorage.removeItem('cc-field-session');
               setActor(null); setState(normalizeState(emptyState())); setOutbox([]); setDialog(null);
-              setLoading(true); setProjectId(''); setSetupReturn(false); go('overview', ''); void refresh();
+              setLoading(true); setProjectId(''); setSetupReturn(false); go(organizations.find(item => item.id === e.target.value)?.role === 'admin' ? 'company' : 'overview', ''); void refresh();
             }}>{organizations.map(o => <option key={o.id} value={o.id}>{o.id === actor?.organizationId ? state.firm : o.name}</option>)}</select>}
           <span className="save-state" role="status" data-attention={!!error || !online}><i aria-hidden="true" />{saveStatus}</span>
           {!demo && <button className="icon-button toolbar-help" onClick={() => open('guide')} aria-label="Open quick guide"><CircleHelp size={19} /></button>}
         </div>
       </header>
       <main id="workspace-main" tabIndex={-1}>
-        <header className="workspace-header" data-overview={view === 'overview'} data-mobile-entry={!!project && canField}>
+        <header className="workspace-header" data-overview={view === 'overview'} data-company={view === 'company'} data-mobile-entry={view !== 'company' && !!project && canField}>
           {hasContext && <div className="project-bar">
             <div className="project-selection">
               <span className="project-icon" aria-hidden="true"><Building2 size={20} /></span>
@@ -511,10 +513,11 @@ export default function Workspace() {
           <div className="page-heading">
             <div><h1>{view === 'overview' && project ? project.name : title}</h1>{desc && <p>{desc}</p>}</div>
             <div className="heading-actions">
+              {view === 'company' && actor?.role === 'admin' && <button className="btn primary" disabled={!online} onClick={() => open('project')}><Plus size={17} aria-hidden="true" />Create project</button>}
               {canSetup && setupReturn && view !== 'onboarding' && <button className="btn" onClick={() => go('onboarding')}>Back to workspace setup</button>}
               {view === 'overview' && office && visible('reports') && <button className="btn" onClick={() => go('reports')}><FileText size={16} />View report</button>}
               {view === 'configuration' && <button className="btn" onClick={() => go('settings')}>Back to settings</button>}
-              {!loading && !['billing', 'onboarding', 'portfolio', 'finance', 'settings', 'team', 'configuration'].includes(view) && (office || canField && ['overview', 'field-log', 'rfis', 'tasks', 'site', 'design', 'attendance', 'expenses', 'people'].includes(view))
+              {!loading && !['company', 'billing', 'onboarding', 'portfolio', 'finance', 'settings', 'team', 'configuration'].includes(view) && (office || canField && ['overview', 'field-log', 'rfis', 'tasks', 'site', 'design', 'attendance', 'expenses', 'people'].includes(view))
                 && <button className="btn primary" onClick={() => open(!project ? 'project' : view === 'attendance' ? 'attendance' : view === 'expenses' ? 'expense' : view === 'people' ? 'worker' : view === 'rfis' ? 'rfi' : view === 'tasks' ? 'action-create' : 'quick')}>
                   <Plus size={17} />{!project ? 'Create project' : view === 'attendance' ? 'Record attendance' : view === 'expenses' ? 'Add expense' : view === 'people' ? 'Add worker' : 'New entry'}
                 </button>}
@@ -526,6 +529,7 @@ export default function Workspace() {
     <div aria-hidden="true"><span /><span /><span /></div><p>Opening your workspace…</p>
   </div> : <>
     {outbox.length>0&&<section className="offline-inbox"><div><strong>{outbox.length} site draft{outbox.length===1?'':'s'} on this device</strong><p>Pending drafts are not server-approved records. Conflicts stay here for review.</p></div><button className="btn primary" disabled={!online||saving||!!requestKey.current} onClick={()=>void syncInbox()}>{syncing?'Syncing…':'Sync drafts'}</button><button className="btn" onClick={()=>download('coreconstruct-offline-drafts-'+dateKey()+'.json',JSON.stringify(outbox.map(i=>({...i,attachments:i.attachments.map(a=>({name:a.name,field:a.field,category:a.category,uploadedId:a.uploadedId}))})),null,2),'application/json')}>Export draft details</button>{outbox.filter(i=>i.status==='needs-review').map(i=><article key={i.key} className="offline-conflict"><p>{i.command.type}: {i.error}. Review the latest record before creating a corrected entry.</p><details><summary>Review queued values</summary><pre style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{JSON.stringify(i.command.payload,null,2)}</pre></details>{i.attachments.map((a,n)=><button key={n} className="btn small" onClick={()=>{const url=URL.createObjectURL(a.file),link=document.createElement('a');link.href=url;link.download=a.name;link.click();URL.revokeObjectURL(url);}}>Save attachment: {a.name}</button>)}<button className="btn small" onClick={async()=>{if(!confirm('Remove this local draft after reviewing it? Save any attachments first.'))return;await removePending(i.key);if(actor)setOutbox(await pending(actor.id,actor.organizationId));}}>Remove reviewed draft</button></article>)}</section>}
+    {view === 'company' && actor?.role === 'admin' && (online ? <CompanyDashboard key={actor.organizationId} state={state} actor={actor} sampleWorkspace={!!demo} onCreate={() => open('project')} onOpen={(id, target) => { const reportWeek = chooseProject(id); go(target, id, reportWeek); }} /> : <Empty title="Connect to view company health" text="Reconnect to load the firm’s financial results and current site updates." />)}
     {view === 'billing' && (canBilling && online
       ? <SubscriptionBillingPanel billing={state.suite.subscriptionBilling} saving={saving} command={command}
         reset={demo?.billing ? () => { if (window.confirm('Clear this browser’s test billing history?')) void demo.reset(); } : undefined} />
@@ -673,10 +677,10 @@ export default function Workspace() {
     </footer>
   </>}</main></div>
   {actor && !loading && <div className="ultra-mobile-dock" inert={menu}>
-    {project && canField && !['settings', 'configuration', 'onboarding', 'billing', 'team'].includes(view) && <button className="btn primary ultra-mobile-entry" onClick={() => open('quick')}><Plus size={22} aria-hidden="true" />New entry</button>}
+    {project && canField && !['company', 'settings', 'configuration', 'onboarding', 'billing', 'team'].includes(view) && <button className="btn primary ultra-mobile-entry" onClick={() => open('quick')}><Plus size={22} aria-hidden="true" />New entry</button>}
     <nav aria-label="Mobile navigation">
-      <button aria-current={view === 'overview' ? 'page' : undefined} onClick={() => go('overview')}><LayoutDashboard size={21} aria-hidden="true" /><span>Overview</span></button>
-      {visible('field-log') ? <button aria-current={view === 'field-log' ? 'page' : undefined} onClick={() => go('field-log')}><ClipboardList size={21} aria-hidden="true" /><span>Field log</span></button>
+      <button aria-current={view === (visible('company') ? 'company' : 'overview') ? 'page' : undefined} onClick={() => go(visible('company') ? 'company' : 'overview')}><LayoutDashboard size={21} aria-hidden="true" /><span>{visible('company') ? 'Company' : 'Overview'}</span></button>
+      {visible('company') ? <button aria-current={view === 'overview' ? 'page' : undefined} onClick={() => go('overview')}><Building2 size={21} aria-hidden="true" /><span>Project</span></button> : visible('field-log') ? <button aria-current={view === 'field-log' ? 'page' : undefined} onClick={() => go('field-log')}><ClipboardList size={21} aria-hidden="true" /><span>Field log</span></button>
         : visible('finance') ? <button aria-current={view === 'finance' ? 'page' : undefined} onClick={() => go('finance')}><Wallet size={21} aria-hidden="true" /><span>Finance</span></button>
           : <button aria-current={view === 'design' ? 'page' : undefined} onClick={() => go('design')}><FileText size={21} aria-hidden="true" /><span>Drawings</span></button>}
       {visible('tasks') && <button aria-current={view === 'tasks' ? 'page' : undefined} onClick={() => go('tasks')}><CheckCircle2 size={21} aria-hidden="true" /><span>Tasks</span></button>}
