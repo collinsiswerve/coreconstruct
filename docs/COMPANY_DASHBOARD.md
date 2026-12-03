@@ -27,7 +27,7 @@ Site & brief now accepts an agreed completion target separately from the PM comp
 
 Large result figures lead the page, followed by delivery, receipts/payments/costs, cash trends and the project comparison. Green, red, amber and neutral states always have text labels or icons. The chart has selectable periods, spoken values and an exact-data table. Search, filters, sorting, finance and programme drill-downs provide the next action.
 
-The layout uses restrained surfaces, clear hierarchy, 44px minimum controls and responsive segmented periods. On phones the create-project action is moved below the headline figures. At 200% text, period/date controls reflow instead of overlapping. No chart package or external data integration was added.
+The layout uses restrained surfaces, clear hierarchy, 44px minimum controls and responsive segmented periods. A labelled New project action appears above the headline figures on phones and in the desktop heading. The Projects screen and mobile Projects tab provide a direct directory. At 200% text, period/date controls reflow instead of overlapping. No chart package or external data integration was added.
 
 Only the principal can open company results. Existing server filtering continues to restrict project finance and historical audit snapshots. The company view requires an online workspace; stripped offline reference records never become misleading zero financial totals.
 

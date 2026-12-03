@@ -72,7 +72,7 @@ export function WorkspaceSetup({ state, project, week, organizationId, editFirm,
     },
     {
       title: 'First project',
-      detail: project ? project.name + ' · ' + project.location : 'Enter your project, client, contract value and internal budget.',
+      detail: project ? project.name + (project.location ? ' · ' + project.location : '') : 'Add a project name and client. Budget and programme can follow later.',
       complete: !!project, icon: HardHat,
       action: { label: project ? 'Edit project' : 'Create first project', run: editProject },
     },

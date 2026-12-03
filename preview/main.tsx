@@ -13,6 +13,7 @@ import './preview.css';
 import '../app/workspace-design.css';
 import '../app/site-ultra.css';
 import '../app/company-health.css';
+import '../app/project-creation.css';
 
 function PdfDownload({ path, title, filename }: { path: string; title: string; filename: string }) {
   const { request } = useWorkspaceRuntime();

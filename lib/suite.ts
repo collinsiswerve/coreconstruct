@@ -1,4 +1,4 @@
-import { applyCommand, assertAfterOpening, DomainError, paidFor, emptyState, moneyToCents, dateKey, addDays, monday, totals, workerOnProject, type Command, type State } from './domain';
+import { applyCommand, assertAfterOpening, DomainError, paidFor, emptyState, moneyToCents, dateKey, addDays, monday, totals, workerOnProject, projectHasBudget, type Command, type State } from './domain';
 import type { Actor, Brand, Delivery, Drawing, LocationEvidence, Module, Modules, OrderLine, ProjectDetails, SuiteData, SuiteState, Variation } from './suite-types';
 import { activeFunding, amountApplied, emptyFinance, linkFunding, openCommitments, receiptTotal, saveFinanceReview, saveReceiptPlan } from './project-finance';
 import { boqTotals, maxBoqRows, parseBoqLine } from './boq-import';
@@ -50,7 +50,7 @@ export function anomalies(s: SuiteState, projectId: string): { kind: string; mes
   for (const a of s.attendance.filter(a => a.projectId === projectId)) { const worker = s.workers.find(w => w.id === a.workerId); if (worker && a.rateCents > (a.agreedRateCents || worker.rateCents)) result.push({ kind: 'rate', message: `${worker.name}: recorded day rate exceeds the agreed rate on ${a.date}.`, severity: 'warning' }); }
   const p = s.projects.find(p => p.id === projectId), t = totals(s, projectId), labourAllowance = s.suite.boq.filter(b => b.projectId === projectId).reduce((n, b) => n + b.labourAllowanceCents, 0);
   if (p && labourAllowance && t.labour > labourAllowance * .85 && p.progress < 50) result.push({ kind: 'labour-budget', message: 'Labour exceeds 85% of the BOQ labour allowance while reported project progress is below 50%. Review the cost-code breakdown.', severity: 'critical' });
-  if (p && t.incurred > projectFinancials(s, projectId).allowance) result.push({ kind: 'allowance', message: 'Approved costs exceed the current internal allowance.', severity: 'critical' });
+  if (p && projectHasBudget(p) && t.incurred > projectFinancials(s, projectId).allowance) result.push({ kind: 'allowance', message: 'Approved costs exceed the current internal allowance.', severity: 'critical' });
   for(const b of s.suite.boq.filter(b=>b.projectId===projectId)){const labour=s.attendance.filter(a=>a.projectId===projectId&&a.boqItemId===b.id).reduce((n,a)=>n+Math.round(a.rateCents*a.units/2),0),ordered=s.suite.orders.filter(o=>o.projectId===projectId&&o.status==='approved').flatMap(o=>o.lines).filter(l=>l.boqItemId===b.id).reduce((n,l)=>n+Math.round(l.quantityMilli*l.rateCents/1000),0);if(b.labourAllowanceCents&&labour>b.labourAllowanceCents*.85&&b.completedMilli<b.quantityMilli*.5)result.push({kind:'boq-labour',message:`${b.code}: recorded labour exceeds 85% of its allowance while measured work is below 50%.`,severity:'critical'});if(b.allowanceCents&&ordered>b.allowanceCents)result.push({kind:'boq-commitment',message:`${b.code}: approved purchase commitments exceed the BOQ internal allowance.`,severity:'warning'});}
   s.suite.deliveries.filter(d => d.projectId === projectId && d.status === 'submitted' && d.location.status !== 'matched').forEach(d => result.push({ kind: 'location', message: `Delivery ${d.noteReference}: ${d.location.status} location evidence needs review.`, severity: 'warning' }));
   return result;
@@ -77,6 +77,11 @@ export function executeSuite(original: State | SuiteState, command: Command, act
     if (command.type === 'expense.approve') checkSeparation((get(s.expenses, p.expenseId, 'Expense') as unknown as { submittedById?: string }).submittedById, actor, p);
     if (command.type === 'worker.create' && s.suite.brand.enforceWorkerIdentity) fail('Create the worker with their identity through the protected worker registration form.');
     s = normalizeState(applyCommand(s, command, actor.name, at, id));
+    if (command.type === 'project.create' && p.setup === 'quick' && p.clientMode === 'existing') {
+      const created = s.projects.at(-1)!;
+      const source = current.suite.projectDetails[String(p.existingClientProjectId)];
+      if (source) s.suite.projectDetails[created.id] = { ...detailDefaults(), clientEmail: source.clientEmail, clientPhone: source.clientPhone, clientTimezone: source.clientTimezone };
+    }
     if (command.type === 'wagebill.submit') { const b = s.wagebills.find(b => b.projectId === p.projectId && b.weekStart === p.weekStart)!; b.submittedById = actor.id; }
     if (command.type === 'expense.create' || command.type === 'expense.revise') { const e = command.type === 'expense.revise' ? get(s.expenses, p.expenseId, 'Expense') : s.expenses.at(-1)!; Object.assign(e, { submittedById: actor.id }); }
     if(command.type==='report.save')delete s.suite.publishedWeeks[String(p.projectId)+':'+String(p.weekStart)];
@@ -169,6 +174,7 @@ export function executeSuite(original: State | SuiteState, command: Command, act
         amountCents: due, status: 'certified', certifiedAt: at, opening: true });
       before = { opening: previous, budgetCents: x.budgetCents };
       if (!previous || x.budgetCents === previous.budgetCents) x.budgetCents = opening.budgetCents;
+      x.budgetPending = false;
       x.opening = opening;
       description = previous ? 'Corrected opening balances. ' + reason : 'Recorded opening balances';
       break;

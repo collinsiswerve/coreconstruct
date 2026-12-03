@@ -166,7 +166,6 @@
   .company-project-actions { grid-column: 2; align-self: end; justify-content: end; }
 }
 @media (max-width: 767px) {
-  :root[data-theme="site-ultra"] .app-shell .workspace-header[data-company="true"] .heading-actions { display: none; }
   .company-health { gap: 16px; }
   .company-controls, .company-periods { width: 100%; }
   .company-periods button { font-size: .875rem; padding: 8px 5px; }

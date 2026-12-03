@@ -62,7 +62,7 @@ export function filterState(original:SuiteState,actor:Actor):SuiteState {
  const receiptLedger=(pid:string)=>canViewReceiptLedger(roleFor(actor,pid));
  const accountOperations=(pid:string)=>financial(pid)||receiptLedger(pid);
  const field=(pid:string)=>['admin','pm','foreman'].includes(roleFor(actor,pid)),design=(pid:string)=>['admin','pm','architect','foreman'].includes(roleFor(actor,pid));
- for(const p of s.projects){const role=roleFor(actor,p.id);if(!financial(p.id)){
+ for(const p of s.projects){const role=roleFor(actor,p.id);if(actor.role!=='admin')delete p.clientSourceProjectId;if(!financial(p.id)){
    if(role==='accounts' && p.opening) {
      p.openingCash={ clientReceivedCents:p.opening.clientReceivedCents, costsPaidCents:p.opening.costsPaidCents };
    }
