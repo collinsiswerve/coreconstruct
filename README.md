@@ -50,3 +50,7 @@ The test suite uses Node SQLite and a private object-storage test double. It doe
 This is a bounded pilot, with one JSON workspace per firm and application-enforced tenant/role checks. It is not the PostgreSQL/RLS commercial architecture proposed in the original PRD. Each workspace is capped at 950 KB of serialized records; uploads are separate and capped at 8 MB each. Original drawing PDFs may contain up to 80 pages.
 
 The principal can export a recovery ZIP under **Settings → Workspace backup**. The [recovery drill and restore instructions](docs/PILOT_CHECKLIST.md#recovery-drill) cover the supported local restore and the items managed separately.
+
+## Site Ultra
+
+The [Site Ultra completion and acceptance record](docs/SITE_ULTRA_ACCEPTANCE.md) covers the dashboard date range, field log, role-aware entry sheet, client navigation and responsive checks. Physical-device and separate hosted-account acceptance remain listed explicitly.

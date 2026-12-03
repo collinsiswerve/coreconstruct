@@ -10,6 +10,7 @@ export async function pending(userId:string,organizationId:string):Promise<Pendi
 export async function removePending(key:string){await transaction('commands','readwrite',s=>s.delete(key));}
 export async function updatePending(item:PendingCommand){await transaction('commands','readwrite',s=>s.put(item));}
 export async function saveReference(key:string,value:unknown){await transaction('reference','readwrite',s=>s.put({key,value,at:Date.now()}));}
+export async function removeReference(key:string){await transaction('reference','readwrite',s=>s.delete(key));}
 export async function readReference<T>(key:string):Promise<T|null>{const row=await transaction('reference','readonly',s=>s.get(key)) as {value:T;at:number}|undefined;return row&&Date.now()-row.at<24*3600000?row.value:null;}
 export const isQueueable=(type:string)=>permitted.has(type);
 

@@ -1,3 +1,4 @@
+import { previewViewForRole } from '../lib/site-dashboard';
 import { assertDrawingAccess } from '../lib/drawings';
 import { sampleEvidenceAsset } from '../lib/sample-client-updates';
 import { DomainError, emptyState, type Command } from '../lib/domain';
@@ -279,9 +280,10 @@ export async function createDemoRuntime() {
         const view = isBilling ? 'billing' : isOnboarding && ['admin', 'pm', 'foreman', 'architect'].includes(role)
           ? ({ admin: 'onboarding', pm: 'wagebills', foreman: 'attendance', architect: 'design' } as Record<string, string>)[role]
           : isScorecard && (role === 'admin' || role === 'pm') && currentView === 'pilot' ? 'pilot'
-          : ['admin','pm'].includes(role) && currentView === 'portfolio' ? 'portfolio'
-          : role === 'foreman' || (role === 'admin' || role === 'pm') && currentView === 'design' ? 'design' : 'finance';
+          : previewViewForRole(role, currentView);
         const query = new URLSearchParams({ view, as: role, project: projectId });
+        const current = new URLSearchParams(window.location.search);
+        for (const key of ['week', 'from', 'to']) { const value = current.get(key); if (value) query.set(key, value); }
         location.assign(new URL('?' + withDemo(query), root));
       },
       async reset() {
