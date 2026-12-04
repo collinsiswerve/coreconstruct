@@ -12,32 +12,36 @@ export async function signedIn(){const user=await getChatGPTUser();if(!user)thro
 type MemberRow={organization_id:string;user_id:string;email:string;display_name:string;role:Role;project_roles:string;active:number};
 export async function membershipsFor(userId:string){return (await database().prepare('SELECT m.*, o.name AS organization_name FROM memberships m JOIN organizations o ON o.id=m.organization_id WHERE m.user_id=? AND m.active=1').bind(userId).all<MemberRow&{organization_name:string}>()).results;}
 
-async function mayStartFirm(userId: string): Promise<boolean> {
-  const allowed = (env.CORECONSTRUCT_BOOTSTRAP_PRINCIPALS ?? '').split(',').map(value => value.trim());
-  if (!allowed.includes(userId)) return false;
-  const membership = await database().prepare('SELECT 1 FROM memberships WHERE user_id=? LIMIT 1').bind(userId).first();
+async function mayStartFirm(user: ChatGPTUser): Promise<boolean> {
+  const allowedIds = (env.CORECONSTRUCT_BOOTSTRAP_PRINCIPALS ?? '').split(',').map(value => value.trim()).filter(Boolean);
+  const allowedEmails = (env.CORECONSTRUCT_BOOTSTRAP_EMAILS ?? '').split(',').map(value => value.trim().toLowerCase()).filter(Boolean);
+  const email = user.email.trim().toLowerCase();
+  // Identity comes from the hosted sign-in gateway, never a form or query string.
+  if (!allowedIds.includes(user.userId) && !allowedEmails.includes(email)) return false;
+  const membership = await database().prepare('SELECT 1 FROM memberships WHERE user_id=? OR lower(email)=? LIMIT 1').bind(user.userId, email).first();
   return !membership;
 }
 
 export async function mayOpenWorkspace(user: ChatGPTUser): Promise<boolean> {
-  return (await membershipsFor(user.userId)).length > 0 || await mayStartFirm(user.userId);
+  return (await membershipsFor(user.userId)).length > 0 || await mayStartFirm(user);
 }
 
 async function startApprovedFirm(user: ChatGPTUser) {
   const db = database();
   const at = new Date().toISOString();
+  const email = user.email.trim().toLowerCase();
   await db.batch([
     db.prepare(`
       INSERT INTO organizations (id, owner_id, name, created_at)
-      SELECT ?, ?, 'My construction firm', ? WHERE NOT EXISTS (SELECT 1 FROM memberships WHERE user_id=?)
+      SELECT ?, ?, 'My construction firm', ? WHERE NOT EXISTS (SELECT 1 FROM memberships WHERE user_id=? OR lower(email)=?)
       ON CONFLICT(id) DO NOTHING
-    `).bind(user.userId, user.userId, at, user.userId),
+    `).bind(user.userId, user.userId, at, user.userId, email),
     db.prepare(`
       INSERT INTO memberships (id, organization_id, user_id, email, display_name, role, project_roles, active)
       SELECT ?, id, ?, ?, ?, 'admin', '{}', 1 FROM organizations WHERE id=? AND owner_id=?
-        AND NOT EXISTS (SELECT 1 FROM memberships WHERE user_id=?)
+        AND NOT EXISTS (SELECT 1 FROM memberships WHERE user_id=? OR lower(email)=?)
       ON CONFLICT(id) DO NOTHING
-    `).bind(user.userId + ':' + user.userId, user.userId, user.email, user.displayName, user.userId, user.userId, user.userId),
+    `).bind(user.userId + ':' + user.userId, user.userId, email, user.displayName, user.userId, user.userId, user.userId, email),
   ]);
 }
 
@@ -46,7 +50,7 @@ export async function context(request:Request,explicitOrganizationId?:string){
  if(expectedUser&&expectedUser!==user.userId)throw new DomainError('Sign in with the account that prepared this save.',401);
  const requestedOrg=explicitOrganizationId||request.headers.get('x-organization-id')||new URL(request.url).searchParams.get('org');
  let list=await membershipsFor(user.userId);
- if(!list.length&&(!requestedOrg||requestedOrg===user.userId)&&await mayStartFirm(user.userId)){
+ if(!list.length&&(!requestedOrg||requestedOrg===user.userId)&&await mayStartFirm(user)){
    await startApprovedFirm(user);
    list=await membershipsFor(user.userId);
  }

@@ -13,6 +13,7 @@ export function moduleLoader(fixture={}){
  if(file.endsWith('.json'))source='export default '+source;
  source=source.replace(/import\s*\{\s*env\s*\}\s*from\s*['"]cloudflare:workers['"];?/g,'const env=globalThis.__coreconstructTestFixture.env;');
  let js=ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext,jsx:ts.JsxEmit.ReactJSX}}).outputText;
+ js=js.replace(/^\s*import\s*['"][^'"]+\.css['"];?\s*$/gm,'');
  js=js.replace(/(from\s*['"])(\.[^'"]+)(['"])/g,(_,a,spec,b)=>{let dep=resolve(dirname(file),spec);if(!existsSync(dep))dep+=existsSync(dep+'.ts')?'.ts':'.tsx';return a+pathToFileURL(build(dep)).href+b;});writeFileSync(out,js);return out;
  }
  return file=>import(pathToFileURL(build(file)).href);
@@ -20,7 +21,9 @@ export function moduleLoader(fixture={}){
 export function databaseFixture(...bootstrapPrincipals){const db=new DatabaseSync(':memory:');for(const f of readdirSync(resolve(root,'drizzle')).filter(x=>x.endsWith('.sql')).sort())db.exec(readFileSync(resolve(root,'drizzle',f),'utf8'));const objects=new Map();
  const fixture={user:null,db,conflict:false,objects,env:{DATA_ENCRYPTION_KEY:'12'.repeat(32),CORECONSTRUCT_BOOTSTRAP_PRINCIPALS:bootstrapPrincipals.join(',')}};
  const prep=(sql,values=[])=>({sql,values,bind(...v){return prep(sql,v);},async first(){return db.prepare(sql).get(...values)||null;},async all(){return {results:db.prepare(sql).all(...values)};},async run(){if(fixture.conflict&&sql.startsWith('UPDATE workspaces')){db.exec('UPDATE workspaces SET version=version+1');fixture.conflict=false;}return {meta:{changes:Number(db.prepare(sql).run(...values).changes)}};}});
- fixture.env.DB={prepare:prep,async batch(statements){db.exec('BEGIN');try{const results=[];for(const s of statements)results.push(await s.run());db.exec('COMMIT');return results;}catch(e){db.exec('ROLLBACK');throw e;}}};
+ // The fixture has one SQLite connection; serialize batches to model atomic D1 transactions.
+ let batchQueue=Promise.resolve();
+ fixture.env.DB={prepare:prep,batch(statements){const operation=batchQueue.then(async()=>{db.exec('BEGIN');try{const results=[];for(const s of statements)results.push(await s.run());db.exec('COMMIT');return results;}catch(e){db.exec('ROLLBACK');throw e;}});batchQueue=operation.catch(()=>{});return operation;}};
  fixture.env.BUCKET={async put(key,bytes){objects.set(key,new Uint8Array(bytes).slice());},async get(key){const bytes=objects.get(key);return bytes?{body:bytes.slice(),arrayBuffer:async()=>bytes.slice().buffer}:null;},async delete(key){objects.delete(key);}};return fixture;
 }
 export const command=(type,payload,id=crypto.randomUUID())=>({id,type,payload});

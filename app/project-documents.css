@@ -1,0 +1,90 @@
+.project-documents-panel { max-width: 1040px; min-width: 0; margin-bottom: 24px; }
+.document-panel-intro { padding: 24px; border-bottom: 1px solid var(--line); }
+.document-back { min-height: 44px; margin-bottom: 12px; font-size: .9375rem; }
+.document-panel-intro h2 { font-size: 1.5rem; letter-spacing: -.025em; margin: 0 0 10px; overflow-wrap: anywhere; }
+.document-panel-intro > p { color: var(--muted); font-size: 1rem; line-height: 1.6; max-width: 65ch; }
+.document-section-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding: 24px; }
+.document-section-button { width: 100%; display: flex; align-items: center; gap: 14px; text-align: left; color: var(--ink); padding: 20px 16px; min-height: 98px; border: 1px solid var(--control-line); border-radius: 16px; background: var(--surface); transition: background .15s; min-width: 0; }
+.document-section-button:hover { background: var(--surface-inset); }
+.document-section-button > span:nth-child(2) { flex: 1; min-width: 0; }
+.document-section-button strong { display: block; font-size: 1rem; line-height: 1.4; font-weight: 650; overflow-wrap: anywhere; }
+.document-section-button small { display: block; margin-top: 6px; font-size: .8125rem; line-height: 1.5; color: var(--muted); }
+.document-section-button > svg { flex-shrink: 0; color: var(--muted); }
+.document-section-icon { display: grid; place-items: center; height: 42px; width: 42px; border-radius: 12px; background: var(--surface-inset); flex-shrink: 0; }
+.document-section-toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px; padding: 24px; }
+.document-section-toolbar > p { color: var(--muted); font-size: .9375rem; line-height: 1.6; flex: 1 1 260px; max-width: 60ch; }
+.app-shell .project-documents-panel .btn { min-height: 48px; font-size: .9375rem; white-space: normal; overflow-wrap: anywhere; }
+.app-shell .project-documents-panel .btn.small { min-height: 44px; font-size: .875rem; }
+.document-editor { margin: 0 24px 24px; padding: 24px; border: 1px solid var(--control-line); border-radius: 16px; background: var(--surface-inset); min-width: 0; }
+.document-editor h3 { font-size: 1.125rem; margin: 0 0 16px; }
+.document-editor fieldset { border: 0; padding: 0; margin: 0; min-width: 0; display: grid; gap: 20px; }
+.document-editor > .document-help { margin-bottom: 20px; }
+.app-shell .project-documents-panel :is(input, textarea, select) { min-width: 0; width: 100%; border: 1px solid var(--control-line); background: var(--surface); border-radius: 12px; color: var(--ink); padding: 12px 14px; font-size: 1rem; min-height: 48px; }
+.app-shell .project-documents-panel textarea { resize: vertical; line-height: 1.6; }
+.app-shell .project-documents-panel input[type=file] { font-size: .875rem; overflow: hidden; }
+.document-field { display: grid; gap: 10px; font-size: 1rem; font-weight: 650; min-width: 0; }
+.document-field small { color: var(--muted); font-weight: 400; font-size: .875rem; }
+.document-help { color: var(--muted); font-size: .875rem; line-height: 1.6; }
+.document-capture-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+.document-file-picker { position: relative; cursor: pointer; overflow: hidden; }
+.app-shell .project-documents-panel .document-file-picker input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; padding: 0; }
+.document-file-picker:focus-within { outline: 3px solid var(--brand); outline-offset: 3px; }
+.document-file-picker:has(input:disabled) { opacity: .5; cursor: not-allowed; }
+.document-voice { margin-top: 10px; }
+.document-voice p { color: var(--muted); font-size: .875rem; line-height: 1.6; margin-top: 10px; }
+.document-selected-files, .document-file-list { list-style: none; padding: 0; margin: 16px 0 0; }
+.document-selected-files li { display: flex; align-items: center; gap: 10px; padding: 12px 0; border-top: 1px solid var(--line); }
+.document-selected-files li > span { flex: 1; min-width: 0; font-size: .9375rem; overflow-wrap: anywhere; }
+.document-selected-files small, .document-file-list small { display: block; margin-top: 6px; color: var(--muted); font-size: .8125rem; line-height: 1.5; }
+.document-selected-files svg { flex-shrink: 0; }
+.document-icon-button { display: grid; place-items: center; width: 44px; height: 44px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--ink); flex-shrink: 0; }
+.document-form-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; margin-top: 24px; }
+.document-records { padding: 0 24px 24px; display: grid; gap: 16px; }
+.document-record { border: 1px solid var(--line); border-radius: 16px; padding: 20px; min-width: 0; }
+.project-documents-panel > .document-record { margin: 0 24px 24px; }
+.document-record > header { display: flex; align-items: start; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
+.document-record > header > div { flex: 1 1 180px; min-width: 0; }
+.document-record h3 { font-size: 1.0625rem; line-height: 1.5; overflow-wrap: anywhere; }
+.document-record header p { font-size: .8125rem; line-height: 1.5; color: var(--muted); margin-top: 4px; }
+.document-notes { font-size: .9375rem; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; margin: 16px 0; }
+.document-file-list li { border-top: 1px solid var(--line); }
+.document-file-list a { display: flex; align-items: center; gap: 12px; padding: 16px 0; min-height: 60px; color: var(--ink); }
+.document-file-list a > span { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: .9375rem; }
+.document-file-list svg { flex-shrink: 0; }
+.document-media-action { margin-bottom: 16px; }
+.document-file-list :is(audio,video) { display: block; width: 100%; max-height: 320px; margin-bottom: 16px; }
+.document-empty { padding: 32px 24px 40px; display: grid; justify-items: center; gap: 14px; text-align: center; color: var(--muted); }
+.document-empty p { max-width: 48ch; line-height: 1.7; font-size: .9375rem; }
+.document-editor-anchor { scroll-margin-top: 20px; }
+.drawing-document-revision { padding-top: 20px; margin-top: 20px; border-top: 1px solid var(--line); }
+.document-revision-line { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; }
+.document-revision-line .badge { white-space: normal; }
+.document-revision-line > strong { font-size: 1rem; }
+.document-revision-line > small { font-size: .8125rem; color: var(--muted); }
+.drawing-document-revision h4 { font-size: 1rem; margin-bottom: 6px; overflow-wrap: anywhere; }
+.document-no-issue { font-size: .875rem; color: var(--muted); line-height: 1.6; margin-top: 16px; }
+.drawing-document-notes { margin-top: 12px; }
+.drawing-document-notes .text-button { min-height: 44px; font-size: .875rem; }
+.drawing-document-notes label { display: block; margin: 12px 0; font-size: .9375rem; }
+.document-revision-history { border-top: 1px solid var(--line); margin-top: 20px; }
+.document-revision-history summary { cursor: pointer; padding: 16px 0 0; min-height: 44px; font-size: .9375rem; font-weight: 650; }
+.document-revision-history summary > svg { vertical-align: middle; margin: 0 6px; }
+.document-revision-history .drawing-document-revision { opacity: .9; }
+@media (max-width: 767px) {
+  .document-panel-intro, .document-section-toolbar { padding: 20px; }
+  .document-section-grid { grid-template-columns: minmax(0, 1fr); padding: 20px; gap: 10px; }
+  .document-section-button { min-height: 84px; padding: 16px; }
+  .document-section-toolbar { align-items: stretch; }
+  .document-section-toolbar > p { flex-basis: 100%; }
+  .document-section-toolbar > .btn { width: 100%; }
+  .document-editor { margin: 0 16px 20px; padding: 16px; }
+  .document-form-actions { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .document-form-actions > .btn.primary { grid-row: 1; }
+  .document-capture-actions { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .document-capture-actions > .btn { width: 100%; }
+  .document-voice .btn { width: 100%; }
+  .document-records { padding: 0 16px 20px; }
+  .document-record { padding: 16px; }
+  .project-documents-panel > .document-record { margin: 0 16px 20px; }
+}
+@media (prefers-reduced-motion: reduce) { .document-section-button { transition: none; } }

@@ -1,6 +1,7 @@
 import type { OpeningBalances } from './opening-balances';
 
-export type Project = { id: string; name: string; location: string; client: string; budgetCents: number; contractCents: number; mode: 'fixed' | 'open'; stage: string; progress: number; demo: boolean; createdAt: string; summary?: string; nextSteps?: string; risks?: string; reportUpdatedAt?: string; sampleWalkthrough?: 'labour-procurement' | 'drawings-client-updates' | 'five-year-portfolio'; opening?: OpeningBalances; openingCash?: Pick<OpeningBalances, 'clientReceivedCents' | 'costsPaidCents'> };
+export type Project = { id: string; name: string; location: string; client: string; clientSourceProjectId?: string; status?: string; phase?: string; budgetPending?: boolean; budgetCents: number; contractCents: number; mode: 'fixed' | 'open'; stage: string; progress: number; demo: boolean; createdAt: string; summary?: string; nextSteps?: string; risks?: string; reportUpdatedAt?: string; sampleWalkthrough?: 'labour-procurement' | 'drawings-client-updates' | 'five-year-portfolio'; opening?: OpeningBalances; openingCash?: Pick<OpeningBalances, 'clientReceivedCents' | 'costsPaidCents'> };
+export const projectHasBudget = (project: Project) => project.budgetPending !== true;
 export type Worker = { id: string; name: string; trade: string; rateCents: number; active: boolean; demo: boolean; sampleProjectId?: string };
 export function workerOnProject(worker: Worker, project: Project) {
   return worker.demo === project.demo && worker.sampleProjectId === (project.sampleWalkthrough ? project.id : undefined);
@@ -97,6 +98,19 @@ export function wagebillPreviewKey({ entries, deductions }: ReturnType<typeof wa
     deductions.map(row => [row.advanceId, row.amountCents]).sort(),
   ]);
 }
+
+export function clientForNewProject(projects: Project[], input: Record<string, unknown>) {
+  if (input.clientMode === 'new') {
+    const name = String(input.client || '').trim();
+    if (!name || name.length > 100) throw new DomainError('Enter the client’s name (up to 100 characters).');
+    return { name, source: undefined };
+  }
+  if (input.clientMode !== 'existing') throw new DomainError('Choose a new or existing client.');
+  const source = projects.find(project => project.id === input.existingClientProjectId && !project.demo && project.client.trim());
+  if (!source) throw new DomainError('Choose an existing client from this firm’s live projects.');
+  return { name: source.client.trim(), source };
+}
+
 export function applyCommand(original: State, command: Command, actor: string, at = new Date().toISOString(), makeId = () => crypto.randomUUID()): State {
   if (!/^[a-zA-Z0-9-]{8,100}$/.test(command.id)) throw new DomainError('Invalid request identifier.');
   if (original.commandIds.includes(command.id)) return original;
@@ -106,13 +120,20 @@ export function applyCommand(original: State, command: Command, actor: string, a
   switch (command.type) {
     case 'firm.update': s.firm = text(p.name, 'Firm name', 100); description = 'Updated firm details'; break;
     case 'project.create': {
-      const x: Project = { id: makeId(), name: text(p.name, 'Project name', 100), location: text(p.location, 'Location', 120), client: optional(p.client, 100), budgetCents: amount(p.budget), contractCents: amount(p.contract || '0', true), mode: p.mode === 'open' ? 'open' : 'fixed', stage: 'Site setup', progress: 0, demo: false, createdAt: at };
+      const quick = p.setup === 'quick';
+      const client = quick ? clientForNewProject(s.projects, p) : undefined;
+      const x: Project = { id: makeId(), name: text(p.name, 'Project name', 100), location: quick ? optional(p.location, 120) : text(p.location, 'Location', 120), client: client?.name ?? optional(p.client, 100), budgetCents: quick ? 0 : amount(p.budget), contractCents: quick ? 0 : amount(p.contract || '0', true), mode: !quick && p.mode === 'open' ? 'open' : 'fixed', stage: quick ? 'Planning' : 'Site setup', progress: 0, demo: false, createdAt: at,
+        ...(quick ? { budgetPending: true, status: p.status ? text(p.status, 'Project status', 80) : '', phase: p.phase ? text(p.phase, 'Project phase', 100) : '' } : {}), ...(client?.source ? { clientSourceProjectId: client.source.clientSourceProjectId || client.source.id } : {}) };
       s.projects.push(x); projectId = x.id; description = `Created ${x.name}`; break;
     }
     case 'project.update': {
       const x = project(); before = { ...x };
       const progress = Number(p.progress); if (!Number.isInteger(progress) || progress < 0 || progress > 100) throw new DomainError('Progress must be a whole number from 0 to 100.');
-      x.name = text(p.name, 'Project name', 100); x.location = text(p.location, 'Location', 120); x.client = optional(p.client, 100); x.budgetCents = amount(p.budget); x.contractCents = amount(p.contract || '0', true); x.mode = p.mode === 'open' ? 'open' : 'fixed'; x.stage = text(p.stage, 'Stage', 80); x.progress = progress; description = `Updated ${x.name}`; break;
+      if (p.status !== undefined) x.status = p.status ? text(p.status, 'Project status', 80) : '';
+      if (p.phase !== undefined) x.phase = p.phase ? text(p.phase, 'Project phase', 100) : '';
+      x.name = text(p.name, 'Project name', 100); x.location = optional(p.location, 120); const nextClient = optional(p.client, 100); if (nextClient.toLowerCase() !== x.client.toLowerCase()) delete x.clientSourceProjectId; x.client = nextClient;
+      if (p.budget !== undefined && String(p.budget).trim()) { x.budgetCents = amount(p.budget); x.budgetPending = false; }
+      x.contractCents = amount(p.contract || '0', true); x.mode = p.mode === 'open' ? 'open' : 'fixed'; x.stage = text(p.stage, 'Stage', 80); x.progress = progress; description = `Updated ${x.name}`; break;
     }
     case 'report.save': {
       const x = project(), weekStart = validDate(p.weekStart);

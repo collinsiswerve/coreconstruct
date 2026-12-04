@@ -2,7 +2,7 @@
 
 import { useState, type ReactNode } from 'react';
 import { ArrowDownLeft, ArrowUpRight, BarChart3, ChevronDown, Download, FileText, Link2, Plus, Wallet } from 'lucide-react';
-import { dateKey, kes, totals, type Project } from '../lib/domain';
+import { dateKey, kes, totals, projectHasBudget, type Project } from '../lib/domain';
 import { fullDate } from '../lib/display';
 import {
   activeFunding, amountApplied, canManageReceipts, canViewProfit, canViewReceiptLedger,
@@ -273,7 +273,7 @@ export function ProjectFinance({ state, project, role, organizationId, saving, e
         <Card title="Profit / loss to date" amount={figures?.profitToDate ?? null} detail={profitDetail} signed icon={<BarChart3 size={16} />} />
         <Card title="Forecast profit / loss" amount={figures?.forecastProfit ?? null} detail={forecastDetail} signed icon={<ArrowUpRight size={16} />} />
       </> : role === 'pm' ? <>
-        <Card title="Internal allowance" amount={projectFinancials(state, projectId).allowance} detail="Includes accepted cost variations" icon={<Wallet size={16} />} />
+        <Card title="Internal allowance" amount={projectHasBudget(project) ? projectFinancials(state, projectId).allowance : null} detail={projectHasBudget(project) ? 'Includes accepted cost variations' : 'Budget not set'} icon={<Wallet size={16} />} />
         <Card title="Approved costs" amount={projectTotals.incurred} detail={project.opening ? 'Includes opening incurred costs' : 'Approved wagebills and expenses'} icon={<BarChart3 size={16} />} />
         <Card title="Open purchase commitments" amount={openCommitments(state, projectId)} detail="Approved orders awaiting invoices" icon={<ArrowUpRight size={16} />} />
       </> : <>

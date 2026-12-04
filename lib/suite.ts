@@ -1,4 +1,8 @@
-import { applyCommand, assertAfterOpening, DomainError, paidFor, emptyState, moneyToCents, dateKey, addDays, monday, totals, workerOnProject, type Command, type State } from './domain';
+import { consultantSection, parseConsultant } from './project-team';
+import { assertDocumentAccess, documentRecordProject, documentSection, isDrawingSection, sameDrawingSeries, maxDocumentFiles } from './project-documents';
+import { parseProjectLocation } from './project-location';
+import { projectIntakeDetails } from './project-creation';
+import { applyCommand, assertAfterOpening, DomainError, paidFor, emptyState, moneyToCents, dateKey, addDays, monday, totals, workerOnProject, projectHasBudget, type Command, type State } from './domain';
 import type { Actor, Brand, Delivery, Drawing, LocationEvidence, Module, Modules, OrderLine, ProjectDetails, SuiteData, SuiteState, Variation } from './suite-types';
 import { activeFunding, amountApplied, emptyFinance, linkFunding, openCommitments, receiptTotal, saveFinanceReview, saveReceiptPlan } from './project-finance';
 import { boqTotals, maxBoqRows, parseBoqLine } from './boq-import';
@@ -11,8 +15,8 @@ import { addSampleOperations, operationsSampleId } from './sample-operations';
 import { addSampleFinance } from './sample-finance';
 import { addSampleComparisonProjects, isFinanceSample, sampleProjectCount } from './sample-projects';
 export const moduleDefaults: Modules = { design: true, boq: true, wages: true, materials: true, portal: true, variations: true };
-export const detailDefaults = (): ProjectDetails => ({ geofenceMeters: 150, lrNumber: '', county: '', clientEmail: '', clientPhone: '', clientTimezone: 'Africa/Nairobi', currency: 'KES', fxKesPerUnit: 1, fxAsOf: '', brief: '', startDate: '', estimatedCompletion: '', forecastRemainingCents: 0, managementFeeBps: 0, modules: {} });
-export const emptySuite = (): SuiteData => ({ version: 2, finance: emptyFinance(), pilot: emptyPilot(), subscriptionBilling: emptySubscriptionBilling(), brand: { primary: '#216447', accent: '#b58e42', theme: 'site-ultra', logoFileId: '', kraPin: '', ncaNumber: '', address: '', phone: '', email: '', preset: 'design-build', enforceGps: true, enforceWorkerIdentity: false }, modules: { ...moduleDefaults }, projectDetails: {}, boq: [], materials: [], orders: [], deliveries: [], stock: [], invoices: [], drawings: [], acknowledgements: [], designAcceptances: [], media: [], variations: [], receipts: [], actions: [], milestones: [], sequences: { orders: 0, variations: 0, receipts: 0 }, publishedWeeks: {}, identities: {}, piecework: [], appliedPiecework: {}, commandFingerprints: {} });
+export const detailDefaults = (): ProjectDetails => ({ geofenceMeters: 150, lrNumber: '', county: '', clientEmail: '', clientPhone: '', clientGender: '', clientManager: '', contractType: '', clientTimezone: 'Africa/Nairobi', currency: 'KES', fxKesPerUnit: 1, fxAsOf: '', brief: '', startDate: '', plannedCompletion: '', estimatedCompletion: '', forecastRemainingCents: 0, managementFeeBps: 0, modules: {} });
+export const emptySuite = (): SuiteData => ({ version: 2, finance: emptyFinance(), pilot: emptyPilot(), subscriptionBilling: emptySubscriptionBilling(), brand: { primary: '#216447', accent: '#b58e42', theme: 'site-ultra', logoFileId: '', kraPin: '', ncaNumber: '', address: '', phone: '', email: '', preset: 'design-build', enforceGps: true, enforceWorkerIdentity: false }, modules: { ...moduleDefaults }, projectDetails: {}, projectDocuments: [], projectTeam: {}, boq: [], materials: [], orders: [], deliveries: [], stock: [], invoices: [], drawings: [], acknowledgements: [], designAcceptances: [], media: [], variations: [], receipts: [], actions: [], milestones: [], sequences: { orders: 0, variations: 0, receipts: 0 }, publishedWeeks: {}, identities: {}, piecework: [], appliedPiecework: {}, commandFingerprints: {} });
 export function normalizeState(value: State | SuiteState): SuiteState { return { ...emptyState(), ...value, suite: { ...emptySuite(), ...('suite' in value ? value.suite : {}), finance: { ...emptyFinance(), ...('suite' in value ? value.suite.finance : {}) }, pilot: { ...emptyPilot(), ...('suite' in value ? value.suite.pilot : {}) }, subscriptionBilling: ('suite' in value && value.suite.subscriptionBilling) || emptySubscriptionBilling() } }; }
 export const fail = (message: string, status = 400): never => { throw new DomainError(message, status); };
 export const required = (v: unknown, name: string, max = 240): string => { const s = String(v ?? '').trim(); if (!s || s.length > max) fail(`${name} is required (maximum ${max} characters).`); return s; };
@@ -50,7 +54,7 @@ export function anomalies(s: SuiteState, projectId: string): { kind: string; mes
   for (const a of s.attendance.filter(a => a.projectId === projectId)) { const worker = s.workers.find(w => w.id === a.workerId); if (worker && a.rateCents > (a.agreedRateCents || worker.rateCents)) result.push({ kind: 'rate', message: `${worker.name}: recorded day rate exceeds the agreed rate on ${a.date}.`, severity: 'warning' }); }
   const p = s.projects.find(p => p.id === projectId), t = totals(s, projectId), labourAllowance = s.suite.boq.filter(b => b.projectId === projectId).reduce((n, b) => n + b.labourAllowanceCents, 0);
   if (p && labourAllowance && t.labour > labourAllowance * .85 && p.progress < 50) result.push({ kind: 'labour-budget', message: 'Labour exceeds 85% of the BOQ labour allowance while reported project progress is below 50%. Review the cost-code breakdown.', severity: 'critical' });
-  if (p && t.incurred > projectFinancials(s, projectId).allowance) result.push({ kind: 'allowance', message: 'Approved costs exceed the current internal allowance.', severity: 'critical' });
+  if (p && projectHasBudget(p) && t.incurred > projectFinancials(s, projectId).allowance) result.push({ kind: 'allowance', message: 'Approved costs exceed the current internal allowance.', severity: 'critical' });
   for(const b of s.suite.boq.filter(b=>b.projectId===projectId)){const labour=s.attendance.filter(a=>a.projectId===projectId&&a.boqItemId===b.id).reduce((n,a)=>n+Math.round(a.rateCents*a.units/2),0),ordered=s.suite.orders.filter(o=>o.projectId===projectId&&o.status==='approved').flatMap(o=>o.lines).filter(l=>l.boqItemId===b.id).reduce((n,l)=>n+Math.round(l.quantityMilli*l.rateCents/1000),0);if(b.labourAllowanceCents&&labour>b.labourAllowanceCents*.85&&b.completedMilli<b.quantityMilli*.5)result.push({kind:'boq-labour',message:`${b.code}: recorded labour exceeds 85% of its allowance while measured work is below 50%.`,severity:'critical'});if(b.allowanceCents&&ordered>b.allowanceCents)result.push({kind:'boq-commitment',message:`${b.code}: approved purchase commitments exceed the BOQ internal allowance.`,severity:'warning'});}
   s.suite.deliveries.filter(d => d.projectId === projectId && d.status === 'submitted' && d.location.status !== 'matched').forEach(d => result.push({ kind: 'location', message: `Delivery ${d.noteReference}: ${d.location.status} location evidence needs review.`, severity: 'warning' }));
   return result;
@@ -77,6 +81,20 @@ export function executeSuite(original: State | SuiteState, command: Command, act
     if (command.type === 'expense.approve') checkSeparation((get(s.expenses, p.expenseId, 'Expense') as unknown as { submittedById?: string }).submittedById, actor, p);
     if (command.type === 'worker.create' && s.suite.brand.enforceWorkerIdentity) fail('Create the worker with their identity through the protected worker registration form.');
     s = normalizeState(applyCommand(s, command, actor.name, at, id));
+    if (command.type === 'project.create' && p.setup === 'quick') {
+      const created = s.projects.at(-1)!;
+      const source = p.clientMode === 'existing' ? current.suite.projectDetails[String(p.existingClientProjectId)] : undefined;
+      const contact = source ? { clientEmail: source.clientEmail, clientPhone: source.clientPhone, clientGender: source.clientGender } : {};
+      s.suite.projectDetails[created.id] = { ...detailDefaults(), ...projectIntakeDetails(p, contact), clientTimezone: source?.clientTimezone || 'Africa/Nairobi' };
+    }
+    if (command.type === 'project.update' && p.intakeProfile === '1') {
+      const projectId = String(p.projectId), old = current.suite.projectDetails[projectId] || detailDefaults();
+      const details = { ...old, ...projectIntakeDetails(p, old) };
+      if (details.startDate && [details.plannedCompletion, details.estimatedCompletion].some(date => date && date < details.startDate)) fail('Completion dates cannot precede the start date.');
+      s.suite.projectDetails[projectId] = details;
+      const event = s.audit.at(-1)!;
+      event.before = { ...(event.before as Record<string, unknown>), intakeDetails: old };
+    }
     if (command.type === 'wagebill.submit') { const b = s.wagebills.find(b => b.projectId === p.projectId && b.weekStart === p.weekStart)!; b.submittedById = actor.id; }
     if (command.type === 'expense.create' || command.type === 'expense.revise') { const e = command.type === 'expense.revise' ? get(s.expenses, p.expenseId, 'Expense') : s.expenses.at(-1)!; Object.assign(e, { submittedById: actor.id }); }
     if(command.type==='report.save')delete s.suite.publishedWeeks[String(p.projectId)+':'+String(p.weekStart)];
@@ -91,7 +109,58 @@ export function executeSuite(original: State | SuiteState, command: Command, act
       s=normalizeState(applyCommand(s,{id:command.id,type:'worker.create',payload:p},actor.name,at,id));s.commandIds.pop();s.audit.pop();
       const worker=s.workers.at(-1)!;if(protectedData)s.suite.identities[worker.id]={...protectedData,verifiedBy:actor.id,verifiedAt:at};description=`Registered ${worker.name}${protectedData?' with encrypted identity metadata':''}`;break;
     }
-    case 'project.brief.update': {const x=project(),d=s.suite.projectDetails[x.id]||detailDefaults();before={brief:d.brief};d.brief=required(p.brief,'Client brief',6000);s.suite.projectDetails[x.id]=d;description='Updated the project brief';break;}
+    case 'project.team.update': {
+      const x = project(), section = consultantSection(p.discipline);
+      const role = actor.role === 'admin' ? 'admin' : actor.projectRoles[x.id];
+      if (role !== 'admin' && role !== 'pm') fail('Only the principal or assigned PM can update project team records.', 403);
+      const team = s.suite.projectTeam[x.id] || {}, previous = team[section.id];
+      if (!Number.isInteger(p.expectedVersion) || p.expectedVersion !== (previous?.version || 0)) fail('This team record changed on another device. Reopen this section to review the latest values before saving.', 409);
+      const fields = parseConsultant(p, previous);
+      if (!previous && !Object.values(fields).some(value => value !== undefined && value !== '')) fail('Add a name, progress, timeline, warning or note before saving.');
+      before = previous ? structuredClone(previous) : undefined;
+      s.suite.projectTeam[x.id] = { ...team, [section.id]: { ...fields, version: (previous?.version || 0) + 1, updatedAt: at, updatedBy: actor.name } };
+      description = `Updated ${section.label} details for ${x.name}`; break;
+    }
+    case 'project.document.save': {
+      const existing = p.documentId ? documentRecordProject(s.suite.projectDocuments, p.documentId) : undefined;
+      const x = existing ? get(s.projects, existing.projectId, 'Project') : project(); projectId = x.id;
+      const section = documentSection(existing?.section || p.section);
+      if (isDrawingSection(section.id)) fail('Use the drawing register for drawing revisions.');
+      assertDocumentAccess(actor.role === 'admin' ? 'admin' : actor.projectRoles[x.id] || actor.role, section.id, true);
+      if (existing && p.expectedUpdatedAt !== existing.updatedAt) fail('This document record changed. Refresh it before saving your notes.', 409);
+      const added = Array.isArray(p.documentFiles) ? p.documentFiles as import('./suite-types').DocumentAttachment[] : [];
+      const files = [...(existing?.files || [])];
+      for (const file of added) if (!files.some(old => old.fileId === file.fileId)) files.push(file);
+      if (files.length > maxDocumentFiles) fail('Use up to ten files per document record. Add another record for more files.');
+      const notes = optionalText(p.notes, 20000);
+      if (!notes && !files.length) fail('Type your brief or notes, or attach at least one file.');
+      const row = { id: existing?.id || id(), projectId: x.id, section: section.id as import('./project-documents').RecordSectionId, title: optionalText(p.title, 160) || section.label,
+        notes, files, createdAt: existing?.createdAt || at, updatedAt: at, createdBy: existing?.createdBy || actor.name, updatedBy: actor.name };
+      if (existing) { before = structuredClone(existing); Object.assign(existing, row); }
+      else s.suite.projectDocuments.push(row);
+      if (section.id === 'client-brief') {
+        const details = s.suite.projectDetails[x.id] || detailDefaults();
+        if ((notes && !existing) || (existing && details.brief === (before as { notes: string }).notes)) details.brief = notes;
+        s.suite.projectDetails[x.id] = details;
+      }
+      description = `${existing ? 'Updated' : 'Saved'} ${section.label.toLowerCase()} record for ${x.name}`; break;
+    }
+    case 'drawing.notes.update': {
+      const drawing = get(s.suite.drawings, p.drawingId, 'Drawing'); projectId = drawing.projectId;
+      if (String(p.expectedNotes ?? '') !== (drawing.notes || '')) fail('Drawing notes changed. Refresh this revision before editing.', 409);
+      before = { notes: drawing.notes || '' }; drawing.notes = optionalText(p.notes, 4000); drawing.notesUpdatedAt = at;
+      description = `Updated notes for ${drawing.sheetCode} revision ${drawing.revision}`; break;
+    }
+    case 'project.details.update': {
+      const x = project(), old = s.suite.projectDetails[x.id] || detailDefaults();
+      const updated = parseProjectLocation(p, old, x.location);
+      before = { ...old, projectLocation: x.location };
+      x.location = updated.location;
+      s.suite.projectDetails[x.id] = updated.details;
+      description = `Updated location and design details for ${x.name}`;
+      break;
+    }
+    case 'project.brief.update': {const x=project(),d=s.suite.projectDetails[x.id]||detailDefaults();before={brief:d.brief};d.brief=required(p.brief,'Client brief',20000);s.suite.projectDetails[x.id]=d;description='Updated the project brief';break;}
     case 'brand.update': {
       before = { ...s.suite.brand }; const primary = required(p.primary, 'Primary colour', 7), accent = required(p.accent, 'Accent colour', 7); if (!/^#[0-9a-f]{6}$/i.test(primary) || !/^#[0-9a-f]{6}$/i.test(accent)) fail('Use six-digit hex colours.');
       s.suite.brand = { ...s.suite.brand, primary, accent, theme: ['light','dark','sunlight','site-ultra'].includes(String(p.theme)) ? p.theme as Brand['theme'] : 'light', logoFileId: optionalText(p.logoFileId, 100), kraPin: optionalText(p.kraPin, 60), ncaNumber: optionalText(p.ncaNumber, 60), address: optionalText(p.address, 240), phone: optionalText(p.phone, 50), email: optionalText(p.email, 120), enforceGps: p.enforceGps !== false, enforceWorkerIdentity: p.enforceWorkerIdentity === true }; description = 'Updated firm branding and evidence settings'; break;
@@ -109,8 +178,9 @@ export function executeSuite(original: State | SuiteState, command: Command, act
       const fee = Number(p.managementFeePercent || 0); if (!Number.isFinite(fee) || fee < 0 || fee > 100) fail('Management fee must be between 0 and 100%.');
       const currency = String(p.currency || 'KES'); if (!['KES','USD','GBP','EUR'].includes(currency)) fail('Choose KES, USD, GBP or EUR.'); const fx = currency === 'KES' ? 1 : Number(p.fxKesPerUnit); if (!Number.isFinite(fx) || fx <= 0) fail('Enter a positive reference exchange rate.');
       try{new Intl.DateTimeFormat('en',{timeZone:String(p.clientTimezone||'Africa/Nairobi')});}catch{fail('Enter a valid IANA timezone, for example Africa/Nairobi.');}
-      if(p.startDate&&p.estimatedCompletion&&String(p.estimatedCompletion)<String(p.startDate))fail('Estimated completion cannot precede the start date.');
-      s.suite.projectDetails[x.id] = { latitude: lat, longitude: lng, geofenceMeters: radius, lrNumber: optionalText(p.lrNumber, 120), county: optionalText(p.county, 80), clientEmail: optionalText(p.clientEmail, 120).toLowerCase(), clientPhone: optionalText(p.clientPhone, 50), clientTimezone: optionalText(p.clientTimezone, 80) || 'Africa/Nairobi', currency, fxKesPerUnit: fx, fxAsOf: currency === 'KES' ? '' : isoDate(p.fxAsOf), brief: optionalText(p.brief, 6000), startDate: isoDate(p.startDate, true), estimatedCompletion: isoDate(p.estimatedCompletion, true), forecastRemainingCents: p.forecastRemaining === undefined || (actor.role !== 'admin' && actor.projectRoles[x.id] !== 'finance') ? old.forecastRemainingCents : cents(p.forecastRemaining || '0', true), managementFeeBps: Math.round(fee * 100), modules: overrides }; description = `Updated plot, brief and financial settings for ${x.name}`; break;
+      const plannedCompletion = p.plannedCompletion === undefined ? old.plannedCompletion || '' : isoDate(p.plannedCompletion, true);
+      if(p.startDate && ((p.estimatedCompletion && String(p.estimatedCompletion) < String(p.startDate)) || (plannedCompletion && plannedCompletion < String(p.startDate)))) fail('Completion dates cannot precede the start date.');
+      s.suite.projectDetails[x.id] = { ...old, ...projectIntakeDetails(p, old), latitude: lat, longitude: lng, geofenceMeters: radius, lrNumber: optionalText(p.lrNumber, 120), county: optionalText(p.county, 80), clientEmail: optionalText(p.clientEmail, 120).toLowerCase(), clientPhone: optionalText(p.clientPhone, 50), clientTimezone: optionalText(p.clientTimezone, 80) || 'Africa/Nairobi', currency, fxKesPerUnit: fx, fxAsOf: currency === 'KES' ? '' : isoDate(p.fxAsOf), brief: optionalText(p.brief, 20000), startDate: isoDate(p.startDate, true), plannedCompletion, estimatedCompletion: isoDate(p.estimatedCompletion, true), forecastRemainingCents: p.forecastRemaining === undefined || (actor.role !== 'admin' && actor.projectRoles[x.id] !== 'finance') ? old.forecastRemainingCents : cents(p.forecastRemaining || '0', true), managementFeeBps: Math.round(fee * 100), modules: overrides }; description = `Updated plot, brief and financial settings for ${x.name}`; break;
     }
     case 'boq.import': {
       const x = project();
@@ -168,6 +238,7 @@ export function executeSuite(original: State | SuiteState, command: Command, act
         amountCents: due, status: 'certified', certifiedAt: at, opening: true });
       before = { opening: previous, budgetCents: x.budgetCents };
       if (!previous || x.budgetCents === previous.budgetCents) x.budgetCents = opening.budgetCents;
+      x.budgetPending = false;
       x.opening = opening;
       description = previous ? 'Corrected opening balances. ' + reason : 'Recorded opening balances';
       break;
@@ -251,8 +322,8 @@ export function executeSuite(original: State | SuiteState, command: Command, act
     }
     case 'invoice.reverse': {const inv=get(s.suite.invoices,p.invoiceId,'Invoice');projectId=inv.projectId;if(inv.status!=='approved'||!inv.expenseId)fail('Only an approved invoice can be reversed.');if(s.payments.some(x=>x.targetId===inv.expenseId&&!x.reversedAt))fail('Reverse the confirmed payment record before reversing its invoice.');before={...inv};const reason=required(p.reason,'Reason');const cost=get(s.expenses,inv.expenseId,'Expense');cost.status='returned';cost.supplierInvoiceId=inv.id;inv.status='returned';inv.reason=reason;description=`Reversed supplier invoice ${inv.reference}: ${reason}`;break;}
     case 'invoice.return': { const inv = get(s.suite.invoices,p.invoiceId,'Invoice'); projectId=inv.projectId; if(inv.status!=='submitted') fail('Only unapproved invoices can be returned.'); before={...inv}; inv.status='returned';inv.reason=required(p.reason,'Reason');description=`Returned invoice ${inv.reference}`;break; }
-    case 'drawing.add': { if(s.suite.drawings.some(d=>d.fileId===p.fileId))fail('Upload a separate file for each document revision.'); const x=project(), sheet=required(p.sheetCode,'Sheet code',60), category=required(p.category||'Design drawings','Category',80), revisions=s.suite.drawings.filter(d=>d.projectId===x.id&&d.sheetCode.toLowerCase()===sheet.toLowerCase()); s.suite.drawings.push({id:id(),projectId:x.id,title:required(p.title,'Document title',160),sheetCode:sheet,discipline:required(p.discipline||'Architectural','Discipline',60),category,revision:Math.max(0,...revisions.map(r=>r.revision))+1,status:'draft',fileId:required(p.fileId,'Document file',100),published:false,uploadedBy:actor.id,uploadedAt:at});description=`Uploaded draft ${sheet}; construction issue still requires review`;break; }
-    case 'drawing.issue': { const d=get(s.suite.drawings,p.drawingId,'Drawing');projectId=d.projectId;if(d.status!=='draft')fail('Only a draft revision can be issued.'); const latest=Math.max(...s.suite.drawings.filter(x=>x.projectId===d.projectId&&x.sheetCode.toLowerCase()===d.sheetCode.toLowerCase()).map(x=>x.revision));if(d.revision!==latest)fail('A newer draft exists. Issue the latest revision.');before=structuredClone(s.suite.drawings.filter(x=>x.projectId===d.projectId&&x.sheetCode.toLowerCase()===d.sheetCode.toLowerCase()));for(const old of s.suite.drawings)if(old.projectId===d.projectId&&old.sheetCode.toLowerCase()===d.sheetCode.toLowerCase()&&old.status==='current'){old.status='superseded';old.published=false;}d.status='current';d.issuedBy=actor.id;d.issuedAt=at;description=`Issued ${d.sheetCode} revision ${d.revision}; previous current revision superseded`;break; }
+    case 'drawing.add': { if(s.suite.drawings.some(d=>d.fileId===p.fileId))fail('Upload a separate file for each document revision.'); const x=project(), sheet=required(p.sheetCode,'Sheet code',60), category=required(p.category||'Design drawings','Category',80), revisions=s.suite.drawings.filter(d=>sameDrawingSeries(d,{projectId:x.id,sheetCode:sheet,discipline:String(p.discipline||'Architectural').trim()})); s.suite.drawings.push({id:id(),projectId:x.id,title:required(p.title,'Document title',160),sheetCode:sheet,discipline:required(p.discipline||'Architectural','Discipline',60),category,notes:optionalText(p.notes,4000),contentType:optionalText(p.contentType,120)||'application/pdf',fileName:optionalText(p.fileName,180),revision:Math.max(0,...revisions.map(r=>r.revision))+1,status:'draft',fileId:required(p.fileId,'Document file',100),published:false,uploadedBy:actor.id,uploadedAt:at});description=`Uploaded draft ${sheet}; construction issue still requires review`;break; }
+    case 'drawing.issue': { const d=get(s.suite.drawings,p.drawingId,'Drawing');projectId=d.projectId;if(d.status!=='draft')fail('Only a draft revision can be issued.'); const latest=Math.max(...s.suite.drawings.filter(x=>sameDrawingSeries(x,d)).map(x=>x.revision));if(d.revision!==latest)fail('A newer draft exists. Issue the latest revision.');before=structuredClone(s.suite.drawings.filter(x=>sameDrawingSeries(x,d)));for(const old of s.suite.drawings)if(sameDrawingSeries(old,d)&&old.status==='current'){old.status='superseded';old.published=false;}d.status='current';d.issuedBy=actor.id;d.issuedAt=at;description=`Issued ${d.sheetCode} revision ${d.revision}; previous current revision superseded`;break; }
     case 'drawing.publish': { const d=get(s.suite.drawings,p.drawingId,'Drawing');projectId=d.projectId;if(d.status!=='current')fail('Only a current issued drawing can be published.');before={...d};d.published=p.published===true;description=`${d.published?'Published':'Unpublished'} ${d.sheetCode} revision ${d.revision}`;break; }
     case 'design.accept': {const d=get(s.suite.drawings,p.drawingId,'Drawing');projectId=d.projectId;if(actor.projectRoles[d.projectId]!=='client'&&actor.role!=='client')fail('Only the assigned client may record design acceptance.',403);if(d.status!=='current'||!d.published||Number(p.revision)!==d.revision)fail('Review the current published revision before accepting the design.',409);if(!s.suite.designAcceptances.some(a=>a.drawingId===d.id&&a.clientId===actor.id))s.suite.designAcceptances.push({drawingId:d.id,revision:d.revision,clientId:actor.id,clientEmail:actor.email,at});description=`Client accepted design ${d.sheetCode} revision ${d.revision}; professional issue remains a separate action`;break;}
     case 'drawing.acknowledge': {

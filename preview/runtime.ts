@@ -1,3 +1,7 @@
+import { assertDocumentAccess, assertDocumentType, fileDocumentSection } from '../lib/project-documents';
+import { resolveDocumentFiles } from '../lib/document-file-links';
+import { detectUploadContent } from '../lib/upload-content';
+import { previewViewForRole } from '../lib/site-dashboard';
 import { assertDrawingAccess } from '../lib/drawings';
 import { sampleEvidenceAsset } from '../lib/sample-client-updates';
 import { DomainError, emptyState, type Command } from '../lib/domain';
@@ -14,13 +18,13 @@ import { onboardingTeam } from './onboarding-team';
 import { addScorecardSample, scorecardSampleProject } from './scorecard-sample';
 
 const storageKey = 'coreconstruct-pages-demo-v1';
-const allowedTypes = new Set(['application/pdf', 'image/jpeg', 'image/png', 'image/webp', 'video/mp4']);
+
 
 export async function createDemoRuntime() {
   const root = new URL('./', window.location.href);
   const params = new URLSearchParams(window.location.search);
   const receiptProject = (params.get('receipt') || params.get('receiptPdf') || '').split(':')[0];
-  const drawingProject = (params.get('drawing') || '').split(':')[0];
+  const drawingProject = (params.get('drawing') || params.get('file') || '').split(':')[0];
   const isOnboarding = params.get('demo') === 'onboarding';
   const isScorecard = params.get('demo') === 'scorecard';
   const isBilling = params.get('demo') === 'billing';
@@ -94,6 +98,13 @@ export async function createDemoRuntime() {
           query.set('as', params.get('as')!);
           query.set('project', params.get('project') || '');
         }
+        return new URL('?' + withDemo(query), root).href;
+      }
+      const stored = files.get(fileId);
+      if (stored?.category?.startsWith('project-document:')) {
+        const query = new URLSearchParams({ file: fileId, filename: stored.file.name });
+        if (params.get('as')) query.set('as', params.get('as')!);
+        query.set('project', stored.projectId || '');
         return new URL('?' + withDemo(query), root).href;
       }
       const portfolio = isPortfolio && portfolioFileAsset(fileId);
@@ -183,6 +194,8 @@ export async function createDemoRuntime() {
         delete command.payload.mpesaPhone;
         delete command.payload.protected;
         authorize(state, command, actor);
+        await resolveDocumentFiles(state, command, async id => { const row = files.get(id); return row?.projectId && row.category ? { projectId: row.projectId, category: row.category, name: row.file.name, contentType: row.contentType || row.file.type, size: row.file.size } : undefined; });
+        if (command.type === 'drawing.add') { const row = files.get(String(command.payload.fileId)); if (!row || row.projectId !== command.payload.projectId || row.category !== 'drawing') throw new DomainError('Drawing attachment is unavailable for this project.', 403); command.payload.contentType = row.contentType || row.file.type; command.payload.fileName = row.file.name; }
         const syntheticDate = isPortfolio && command.type === 'variation.decide' ? portfolioAsOf + 'T08:00:00.000Z' : undefined;
         state = executeSuite(state, command, actor, syntheticDate);
         if (command.type === 'brand.update') params.delete('theme');
@@ -191,19 +204,39 @@ export async function createDemoRuntime() {
       }
 
       if (url.pathname === '/api/files' && method === 'POST') {
-        const file = init?.body instanceof FormData ? init.body.get('file') : null;
-        if (!(file instanceof File) || !allowedTypes.has(file.type) || file.size > 8 * 1024 * 1024) {
-          throw new DomainError('Choose a PDF, JPG, PNG, WebP or MP4 file up to 8 MB.');
+        const form = init?.body instanceof FormData ? init.body : undefined;
+        const file = form?.get('file'), projectId = String(form?.get('projectId') || ''), category = String(form?.get('category') || '');
+        if (!(file instanceof File) || !file.size || file.size > 8 * 1024 * 1024) throw new DomainError('Choose a file up to 8 MB.');
+        const role = roleFor(actor, projectId || undefined), section = fileDocumentSection(category);
+        if (category === 'branding') { if (role !== 'admin' || projectId) throw new DomainError('Branding requires the principal.', 403); }
+        else {
+          get(state.projects, projectId, 'Project');
+          if (section) assertDocumentAccess(role, section, true);
+          else if (!['admin', 'pm', 'architect', 'foreman'].includes(role)) throw new DomainError('Your project role cannot upload files.', 403);
+          if (category === 'drawing' && (!['admin', 'pm', 'architect'].includes(role) || !enabled(state, projectId, 'design'))) throw new DomainError('Drawing uploads are not permitted.', 403);
         }
-        const id = crypto.randomUUID();
-        await files.add(id, file);
-        return Response.json({ file: { id } });
+        const bytes = await file.arrayBuffer(), type = detectUploadContent(new Uint8Array(bytes), file.name, file.type);
+        if (section) assertDocumentType(section, type);
+        else if (!['application/pdf', 'image/jpeg', 'image/png', 'image/webp', 'video/mp4'].includes(type)) throw new DomainError('Use a PDF, image or short MP4 for this evidence.');
+        if (category === 'drawing' && type !== 'application/pdf' && !type.startsWith('image/')) throw new DomainError('Drawings must be PDF or images.');
+        if (type === 'application/pdf') { try { const { PDFDocument } = await import('pdf-lib'); const pdf = await PDFDocument.load(bytes); if (pdf.getPageCount() > 80) throw new Error(); } catch { throw new DomainError('Use a readable, unencrypted PDF with no more than 80 pages.'); } }
+        const uploadKey = String(form?.get('uploadKey') || '');
+        const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))).map(value => value.toString(16).padStart(2, '0')).join('');
+        const identity = [actor.id, projectId, category, uploadKey, hash].join(':');
+        const id = uploadKey ? Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(identity)))).map(value => value.toString(16).padStart(2, '0')).join('') : crypto.randomUUID();
+        await files.add(id, file, { projectId, category, contentType: type });
+        return Response.json({ file: { id, name: file.name, contentType: type, size: file.size } });
       }
 
       if (url.pathname.startsWith('/api/files/')) {
         const fileId = decodeURIComponent(url.pathname.split('/').at(-1) || '');
         const drawing = state.suite.drawings.find(item => item.fileId === fileId);
-        if (!drawing) throw new DomainError('Drawing file is unavailable.', 404);
+        if (!drawing) {
+          const row = files.get(fileId), section = row?.category && fileDocumentSection(row.category);
+          if (!row || !row.projectId || !section) throw new DomainError('Document attachment is unavailable.', 404);
+          assertDocumentAccess(roleFor(actor, row.projectId), section);
+          return new Response(row.file, { headers: { 'Content-Type': row.contentType || row.file.type, 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' } });
+        }
         const role = roleFor(actor, drawing.projectId);
         if (!enabled(state, drawing.projectId, 'design') || role === 'client' && !enabled(state, drawing.projectId, 'portal')) {
           throw new DomainError('Drawing access is disabled.', 403);
@@ -217,6 +250,8 @@ export async function createDemoRuntime() {
         const uploaded = !sample && source ? await fetch(source) : undefined;
         const raw = sample ?? (uploaded?.ok ? await uploaded.arrayBuffer() : undefined);
         if (!raw) throw new DomainError('Drawing file is unavailable.', 404);
+        const contentType = files.get(fileId)?.contentType || drawing.contentType || 'application/pdf';
+        if (contentType !== 'application/pdf') return new Response(raw, { headers: { 'Content-Type': contentType } });
         const { watermarkDrawing } = await import('../lib/documents');
         const bytes = await watermarkDrawing(raw, drawing);
         return new Response(bytes.slice().buffer as ArrayBuffer, { headers: { 'Content-Type': 'application/pdf' } });
@@ -279,9 +314,10 @@ export async function createDemoRuntime() {
         const view = isBilling ? 'billing' : isOnboarding && ['admin', 'pm', 'foreman', 'architect'].includes(role)
           ? ({ admin: 'onboarding', pm: 'wagebills', foreman: 'attendance', architect: 'design' } as Record<string, string>)[role]
           : isScorecard && (role === 'admin' || role === 'pm') && currentView === 'pilot' ? 'pilot'
-          : ['admin','pm'].includes(role) && currentView === 'portfolio' ? 'portfolio'
-          : role === 'foreman' || (role === 'admin' || role === 'pm') && currentView === 'design' ? 'design' : 'finance';
+          : previewViewForRole(role, currentView);
         const query = new URLSearchParams({ view, as: role, project: projectId });
+        const current = new URLSearchParams(window.location.search);
+        for (const key of ['week', 'from', 'to']) { const value = current.get(key); if (value) query.set(key, value); }
         location.assign(new URL('?' + withDemo(query), root));
       },
       async reset() {

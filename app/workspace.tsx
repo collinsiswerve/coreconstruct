@@ -1,10 +1,12 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { LayoutDashboard, UsersRound, ClipboardList, CreditCard, Wallet, ReceiptText, BarChart3, Settings2, Plus, ChevronDown, ChevronRight, ArrowUpRight, ArrowDownLeft, Check, CheckCircle2, Clock3, MapPin, HardHat, Building2, X, Download, Printer, AlertCircle, CalendarDays, Menu, Search, FileText, ShieldCheck, LogOut, CircleHelp, ArrowRight, Sparkles, ExternalLink, LoaderCircle } from 'lucide-react';
-import { addDays, buildWageEntries, dateKey, displayDate, emptyState, kes, monday, paidFor, totals, validDate, workerOnProject, type Command, type Expense, type State, type Wagebill } from '../lib/domain';
+import { addDays, buildWageEntries, dateKey, displayDate, emptyState, kes, monday, paidFor, totals, validDate, workerOnProject, projectHasBudget, type Command, type Expense, type State, type Wagebill } from '../lib/domain';
 import { makeCsv } from '../lib/export';
 import { displayTheme } from '../lib/appearance';
-import { CostOverview, FieldWork, ProgressCard, ProjectPosition } from './site-dashboard';
+import { CostOverview, FieldLog, FieldWork, ProgressCard, ProjectPosition } from './site-dashboard';
+import { DashboardRangePicker } from './dashboard-range';
+import { dashboardRange, workspaceHomeView, type DashboardRange } from '../lib/site-dashboard';
 import { brandForeground, compactKes, fullDate } from '../lib/display';
 import { Badge, Empty, Status } from './ui';
 import { AccountSignOut } from './account-sign-out';
@@ -20,19 +22,25 @@ import { PilotScorecard } from './pilot-scorecard';
 import { SubscriptionBillingPanel } from './subscription-billing';
 import { WorkspaceBackup } from './workspace-backup';
 import { PortfolioPanel } from './portfolio-panel';
+import { CompanyDashboard } from './company-health';
+import { ProjectTeamPanel } from './project-team';
+import { ProjectDocumentsPanel } from './project-documents';
+import { ProjectDetailsPanel } from './project-details-panel';
+import { ProjectProfile } from './project-profile';
+import { ProjectsPanel } from './projects-panel';
 import { WorkspaceSetup } from './onboarding';
 import { operationsSampleId } from '../lib/sample-operations';
 import { OperationsTotals } from './operations-review';
 import { Modal, type Dialog } from './workspace-modal';
 import { SuitePanels, type SuiteView } from './suite-panels';
-import { normalizeState, enabled, projectFinancials } from '../lib/suite';
+import { normalizeState, enabled, projectFinancials, detailDefaults } from '../lib/suite';
 import type { ActionItem, Actor, Module, SuiteState } from '../lib/suite-types';
-import { enqueue, pending, removePending, isQueueable, saveReference, readReference, fieldHeaders, FieldRequestError, requireFieldResponse, uploadAttachments, syncPendingDrafts, type PendingCommand, type UploadAttachment } from '../lib/offline';
+import { enqueue, pending, removePending, isQueueable, saveReference, readReference, removeReference, fieldHeaders, FieldRequestError, requireFieldResponse, uploadAttachments, syncPendingDrafts, type PendingCommand, type UploadAttachment } from '../lib/offline';
 type WorkspaceResponse = { state: SuiteState; version: number; actor: Actor; organizations?: {id:string;name:string;role:string}[]; user?: { name: string; email: string }; error?: string;operationApplied?:boolean };
-type View = 'rfis' | 'tasks' | 'billing' | 'onboarding' | 'portfolio' | 'finance' | 'overview' | 'attendance' | 'wagebills' | 'expenses' | 'reports' | 'people' | 'settings' | SuiteView;
-const nav = [{ id: 'overview', label: 'Overview', icon: LayoutDashboard }, { id: 'rfis', label: 'RFIs', icon: CircleHelp }, { id: 'tasks', label: 'Tasks', icon: ClipboardList }, { id: 'finance', label: 'Project finance', icon: Wallet }, { id: 'site', label: 'Site & brief', icon: MapPin }, { id: 'design', label: 'Drawings & evidence', icon: FileText }, { id: 'boq', label: 'BOQ & allowances', icon: ClipboardList }, { id: 'attendance', label: 'Attendance', icon: UsersRound }, { id: 'wagebills', label: 'Wagebills', icon: Wallet }, { id: 'expenses', label: 'Expenses', icon: ReceiptText }, { id: 'materials', label: 'Materials & store', icon: Building2 }, { id: 'variations', label: 'Variations', icon: FileText }, { id: 'reports', label: 'Weekly report', icon: BarChart3 }, { id: 'client-portal', label: 'Client trust portal', icon: ShieldCheck }] as const;
+type View = 'project-team' | 'project-documents' | 'project-details' | 'projects' | 'company' | 'field-log' | 'rfis' | 'tasks' | 'billing' | 'onboarding' | 'portfolio' | 'finance' | 'overview' | 'attendance' | 'wagebills' | 'expenses' | 'reports' | 'people' | 'settings' | SuiteView;
+const nav = [{ id: 'overview', label: 'Overview', icon: LayoutDashboard }, { id: 'project-details', label: 'Project details', icon: MapPin }, { id: 'project-documents', label: 'Project documents', icon: FileText }, { id: 'project-team', label: 'Project team', icon: UsersRound }, { id: 'field-log', label: 'Field log', icon: ClipboardList }, { id: 'rfis', label: 'RFIs', icon: CircleHelp }, { id: 'tasks', label: 'Tasks', icon: ClipboardList }, { id: 'finance', label: 'Project finance', icon: Wallet }, { id: 'site', label: 'Site & brief', icon: MapPin }, { id: 'design', label: 'Drawings & evidence', icon: FileText }, { id: 'boq', label: 'BOQ & allowances', icon: ClipboardList }, { id: 'attendance', label: 'Attendance', icon: UsersRound }, { id: 'wagebills', label: 'Wagebills', icon: Wallet }, { id: 'expenses', label: 'Expenses', icon: ReceiptText }, { id: 'materials', label: 'Materials & store', icon: Building2 }, { id: 'variations', label: 'Variations', icon: FileText }, { id: 'reports', label: 'Weekly report', icon: BarChart3 }, { id: 'client-portal', label: 'Client trust portal', icon: ShieldCheck }] as const;
 function download(name: string, body: string, type: string) { const url = URL.createObjectURL(new Blob([body], { type })); const a = document.createElement('a'); a.href = url; a.download = name; a.click(); URL.revokeObjectURL(url); }
-const views: readonly View[] = ['rfis', 'tasks', 'overview', 'portfolio', 'finance', 'site', 'design', 'boq', 'attendance',
+const views: readonly View[] = ['project-team', 'project-documents', 'project-details', 'projects', 'company', 'field-log', 'rfis', 'tasks', 'overview', 'portfolio', 'finance', 'site', 'design', 'boq', 'attendance',
   'wagebills', 'expenses', 'materials', 'variations', 'reports', 'client-portal', 'pilot', 'onboarding',
   'team', 'people', 'billing', 'settings', 'configuration'];
 
@@ -44,12 +52,16 @@ function workspaceLocation() {
   if (day) {
     try { week = monday(validDate(day)); } catch { /* Fall back to the default reporting week. */ }
   }
-  return { view: requested && views.includes(requested) ? requested : null, project: search.get('project'), week };
+  let range: DashboardRange | undefined;
+  try { if (search.get('from') && search.get('to')) range = dashboardRange(search.get('from')!, search.get('to')!); } catch { /* Ignore invalid date-range links. */ }
+  return { view: requested && views.includes(requested) ? requested : null, project: search.get('project'), week, range };
 }
 
 function workspaceUrl(view: View, project: string, week: string) {
   const url = new URL(window.location.href);
   url.searchParams.set('view', view);
+  if (view !== 'project-team' || url.searchParams.get('project') !== project) url.searchParams.delete('teamRole');
+  if (view !== 'project-documents' || url.searchParams.get('project') !== project) url.searchParams.delete('docSection');
   if (project) url.searchParams.set('project', project);
   else url.searchParams.delete('project');
   url.searchParams.set('week', week);
@@ -64,11 +76,16 @@ export default function Workspace() {
   const [actor,setActor]=useState<Actor|null>(null),[organizations,setOrganizations]=useState<{id:string;name:string;role:string}[]>([]),[online,setOnline]=useState(true),[outbox,setOutbox]=useState<PendingCommand[]>([]),[syncing,setSyncing]=useState(false);
   const orgRef=useRef(''), pendingBody=useRef(''),pendingOperation=useRef<Command|null>(null),pendingAttachments=useRef<UploadAttachment[]>([]);
   const pendingScope = useRef<Actor | null>(null);
+  const activeActor = useRef<Actor | null>(null);
   const refreshSequence = useRef(0);
   const openedWorkspace = useRef('');
   const [setupReturn, setSetupReturn] = useState(false);
+  const [chartRange, setChartRange] = useState<DashboardRange | null>(null);
   const inflight = useRef(false), requestKey = useRef<string | null>(null);
   const project = state.projects.find(p => p.id === projectId) || state.projects[0], selected = project?.id || '', end = addDays(week, 6);
+  const entryProject = dialog?.data?.entryProjectId ? state.projects.find(item => item.id === dialog.data?.entryProjectId) : project;
+  const entryWorkers = state.workers.filter(worker => worker.active && entryProject && workerOnProject(worker, entryProject));
+  const entryRole = actor?.role === 'admin' ? 'admin' : actor?.projectRoles[entryProject?.id || ''] || actor?.role || 'client';
   const role=actor?.role==='admin'?'admin':actor?.projectRoles[selected]||actor?.role||'client', office=['admin','pm'].includes(role), canFinance=office&&online;
   const sampleCount = state.projects.filter(isFinanceSample).length;
   const portfolio = demo?.portfolio;
@@ -80,7 +97,7 @@ export default function Workspace() {
   const updateWeek = state.reports.find(note => note.id === clientUpdatesSampleId + ':report')?.weekStart;
   const sampleWeek = operationsSample && addDays(monday(dateKey(new Date(operationsSample.createdAt))), -7);
   const viewModule:Partial<Record<View,Module>>={design:'design',boq:'boq',attendance:'wages',wagebills:'wages',people:'wages',materials:'materials',variations:'variations','client-portal':'portal',reports:'portal'};
-  function visible(v:View){if(v==='billing')return canBilling;if(demo?.billing)return false;if(v==='onboarding'||v==='team')return !!canSetup;if(v==='settings'||v==='configuration')return actor?.role==='admin';if(v==='portfolio')return !!portfolio&&['admin','pm'].includes(role);if(v==='finance')return canViewProjectFinance(role);if(role==='finance'||role==='accounts')return v==='overview';const mod=viewModule[v];if(mod&&!(selected?enabled(state,selected,mod):state.suite.modules[mod]))return false;if(role==='client')return v==='overview';if(role==='architect')return ['overview','site','design','rfis','tasks','pilot'].includes(v);if(role==='foreman')return !['boq','variations','client-portal','settings','team'].includes(v);return true;}
+  function visible(v:View){if(v==='project-team')return office&&!demo?.billing;if(v==='project-documents')return ['admin','pm','architect','foreman'].includes(role)&&!demo?.billing;if(v==='project-details')return office&&!demo?.billing;if(v==='company'||v==='projects')return actor?.role==='admin'&&!demo?.billing;if(v==='billing')return canBilling;if(demo?.billing)return false;if(v==='onboarding'||v==='team')return !!canSetup;if(v==='settings'||v==='configuration')return actor?.role==='admin';if(v==='portfolio')return !!portfolio&&['admin','pm'].includes(role);if(v==='finance')return canViewProjectFinance(role);if(v==='pilot')return office;if(v==='field-log')return ['admin','pm','foreman','architect'].includes(role);if(role==='finance'||role==='accounts')return v==='overview';const mod=viewModule[v];if(mod&&!(selected?enabled(state,selected,mod):state.suite.modules[mod]))return false;if(role==='client')return v==='overview';if(role==='architect')return ['overview','site','design','rfis','tasks','pilot'].includes(v);if(role==='foreman')return !['boq','variations','client-portal','settings','team'].includes(v);return true;}
   const canReadCosts = ['admin', 'pm', 'finance'].includes(role) && online;
   const canField = ['admin', 'pm', 'foreman', 'architect'].includes(role);
   const projectActions = state.suite.actions.filter(item => item.projectId === selected);
@@ -118,7 +135,12 @@ export default function Workspace() {
       if (sequence !== refreshSequence.current) return;
       if (!r.ok) {
         if (r.status === 401 || r.status === 403) {
+          const cachedKey = sessionStorage.getItem('cc-field-session');
           sessionStorage.removeItem('cc-field-session');
+          if (cachedKey) await removeReference(cachedKey).catch(() => {});
+          if (sequence !== refreshSequence.current) return;
+          clearSave();
+          activeActor.current = null;
           setActor(null);setOutbox([]);setState(normalizeState(emptyState()));setDialog(null);
         }
         throw new Error(data.error||'Unable to open the workspace.');
@@ -126,11 +148,21 @@ export default function Workspace() {
       if(operationId===requestKey.current&&data.operationApplied&&scope?.id===data.actor.id&&scope.organizationId===data.actor.organizationId){
         clearSave();setDialog(null);setToast('The previous save is confirmed on the server.');
       }
+      const previous = activeActor.current;
+      if (previous && (previous.id !== data.actor.id || previous.organizationId !== data.actor.organizationId
+        || previous.role !== data.actor.role || JSON.stringify(previous.projectRoles) !== JSON.stringify(data.actor.projectRoles))) {
+        setDialog(null); setMenu(false); setOutbox([]);
+        setActor(null); setState(normalizeState(emptyState())); setLoading(true);
+        clearSave();
+        await removeReference(previous.id + ':' + previous.organizationId).catch(() => {});
+        if (sequence !== refreshSequence.current) return;
+      }
+      activeActor.current = data.actor;
       const next=normalizeState(data.state);setState(next);setActor(data.actor);orgRef.current=data.actor.organizationId;if(!demo)localStorage.setItem('cc-organization',orgRef.current);if(data.organizations)setOrganizations(data.organizations);if(data.user)setUser(data.user);setOnline(true);
       if (demo) return;
       if (openedWorkspace.current !== data.actor.organizationId) {
         openedWorkspace.current = data.actor.organizationId;
-        if (data.actor.role === 'admin' && !workspaceLocation().view && !next.projects.length) setView('onboarding');
+        if (!workspaceLocation().view) setView(workspaceHomeView(data.actor.role) as View);
       }
       const key=data.actor.id+':'+data.actor.organizationId;
       sessionStorage.removeItem('cc-field-session');
@@ -193,9 +225,10 @@ export default function Workspace() {
     setOnline(!!demo || navigator.onLine);
     function restoreLocation() {
       const route = workspaceLocation();
-      setView(homeView === 'billing' ? 'billing' : route.view ?? homeView);
+      setView(homeView === 'billing' ? 'billing' : route.view ?? (!demo && activeActor.current ? workspaceHomeView(activeActor.current.role) as View : homeView));
       setProjectId(route.project || localStorage.getItem(projectKey) || demo?.scorecard?.projectId || '');
       if (route.week) setWeek(route.week);
+      setChartRange(route.range || null);
       setSearch('');
       setMenu(false);
     }
@@ -204,7 +237,7 @@ export default function Workspace() {
     void refresh();
     return () => window.removeEventListener('popstate', restoreLocation);
   }, []);
-  useEffect(()=>{const up=()=>{setOnline(true);void refresh();},down=()=>setOnline(!!demo);window.addEventListener('online',up);window.addEventListener('offline',down);if(!demo && 'serviceWorker'in navigator)void navigator.serviceWorker.register('/sw.js').catch(()=>{});return()=>{window.removeEventListener('online',up);window.removeEventListener('offline',down);};},[]);
+  useEffect(()=>{const up=()=>{setOnline(true);void refresh();},down=()=>setOnline(!!demo);window.addEventListener('online',up);window.addEventListener('offline',down);if(!demo && 'serviceWorker'in navigator)void navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }).catch(()=>{});return()=>{window.removeEventListener('online',up);window.removeEventListener('offline',down);};},[]);
   useEffect(() => {
     document.documentElement.dataset.theme = displayTheme(state.suite.brand.theme);
     document.documentElement.style.setProperty('--brand-primary', state.suite.brand.primary);
@@ -229,7 +262,23 @@ export default function Workspace() {
     }
   }, [actor, loading, selected, week, view, state.suite.modules, state.suite.projectDetails]);
   useEffect(() => { if (!toast) return; const timer = setTimeout(() => setToast(''), 4500); return () => clearTimeout(timer); }, [toast]);
-  useEffect(() => { if (!dialog) return; const handler = (e: KeyboardEvent) => { if (e.key === 'Escape' && !inflight.current) setDialog(null); }; document.addEventListener('keydown', handler); return () => document.removeEventListener('keydown', handler); }, [dialog]);
+  useEffect(() => {
+    if (!menu) return;
+    const previous = document.activeElement as HTMLElement | null;
+    const sidebar = document.getElementById('workspace-navigation');
+    const oldOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    sidebar?.querySelector<HTMLElement>('button, a[href]')?.focus();
+    const handle = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') { event.preventDefault(); setMenu(false); }
+      if (event.key !== 'Tab') return;
+      const controls = Array.from(sidebar?.querySelectorAll<HTMLElement>('button:not(:disabled), a[href]') || []).filter(element => element.getClientRects().length);
+      if (event.shiftKey && document.activeElement === controls[0]) { event.preventDefault(); controls.at(-1)?.focus(); }
+      else if (!event.shiftKey && document.activeElement === controls.at(-1)) { event.preventDefault(); controls[0]?.focus(); }
+    };
+    document.addEventListener('keydown', handle);
+    return () => { document.body.style.overflow = oldOverflow; document.removeEventListener('keydown', handle); previous?.focus(); };
+  }, [menu]);
   async function command(type:string,payload:Record<string,unknown>,message='Saved to your workspace.',attachments:UploadAttachment[]=[], destination?: 'pilot') {
     const scope = pendingScope.current || actor;
     if(inflight.current||!scope)return false;
@@ -280,7 +329,7 @@ export default function Workspace() {
         go('design');
       } else if (type === 'project.create' || type === 'demo.load') {
         const created = data.state.projects.at(-1);
-        if (created) setProjectId(created.id);
+        if (created) { setProjectId(created.id); if (type === 'project.create') go('overview', created.id); }
       }
       setToast(message);setDialog(null);return true;
     }catch(e){
@@ -297,7 +346,7 @@ export default function Workspace() {
 
   function go(v: View, targetProject = selected, targetWeek = week) {
     if (v === 'onboarding') setSetupReturn(false);
-    if (view !== v) {
+    if (view !== v || targetProject !== selected) {
       window.history.pushState(window.history.state, '', workspaceUrl(v, targetProject, targetWeek));
       window.scrollTo(0, 0);
     }
@@ -346,7 +395,7 @@ export default function Workspace() {
     setClientCopy(true);
     go('reports');
   }
-  function open(kind: string, data?: Record<string, unknown>) { if(requestKey.current){setError('A save has an unresolved result. Retry the original form or refresh to confirm it before opening another entry.');return;}setError('');setDialog({ kind, data }); }
+  function open(kind: string, data?: Record<string, unknown>) { if(requestKey.current){setError('A save has an unresolved result. Retry the original form or refresh to confirm it before opening another entry.');return;}setError('');setDialog({ kind, data: { ...data, entryProjectId: dialog?.data?.entryProjectId ?? selected, entryWeek: dialog?.data?.entryWeek ?? week } }); }
   function backup() { download(`coreconstruct-backup-${dateKey()}.json`, JSON.stringify({ exportedAt: new Date().toISOString(), workspace: state }, null, 2), 'application/json'); setToast('Records exported. Keep the file in a private folder.'); }
   function exportCsv(kind: string) {
     let rows: unknown[][] = [];
@@ -357,15 +406,15 @@ export default function Workspace() {
   }
   const requireProject = <Empty title="Start with one project" text="Create a project to record attendance, review costs and prepare your weekly report." action={<button className="btn primary" onClick={() => open('project')}><Plus size={16} />Create project</button>} />;
   function payButton(type: 'wagebill' | 'expense', item: Wagebill | Expense) { const total = type === 'wagebill' ? (item as Wagebill).payableCents : (item as Expense).amountCents, balance = total - paidFor(state, type, item.id); return !canFinance||item.status !== 'approved' ? null : balance > 0 ? <button className="btn small" onClick={() => open('payment', { targetType: type, targetId: item.id, balance })}>Record payment</button> : <Badge tone="green"><Check size={12} />Settled</Badge>; }
-  const title = { rfis: 'RFIs', tasks: 'Project tasks', billing: 'Subscription billing', onboarding: 'Workspace setup', portfolio: 'Project portfolio', finance: 'Project finance', overview: 'Project overview', attendance: 'Daily attendance', wagebills: 'Weekly wagebills', expenses: 'Site expenses', reports: 'Weekly report', people: 'Your site team', settings: 'Workspace settings',site:'Site & client brief',design:'Drawings & site evidence',boq:'BOQ & allowances',materials:'Materials & site store',variations:'Variations & decisions','client-portal':'Client trust portal',team:'Team & project access',pilot:'Pilot results',configuration:'Firm configuration' }[view];
-  const desc = { rfis: 'Questions, responsible people and due dates.', tasks: 'Open actions, instructions and snagging.', billing: 'Rehearse the firm’s CoreConstruct subscription, from first invoice to renewal.', onboarding: 'Set up your firm and take the first project through a weekly close.', portfolio: 'Ten fictional projects started from 2022 to 2026. Review project records and open each client page.', finance: 'Project costs, client billing and tracked cash.', overview: '', attendance: '', wagebills: '', expenses: '', reports: '', people: 'Keep agreed rates and trade details in one place.', settings: 'Manage your firm, project details and data.',site:'The plot, agreed brief and open project actions.',design:'Issue the right revision. Publish reviewed evidence.',boq:'Connect the BOQ to actual resource costs.',materials:'Order, receive, match and issue with a traceable history.',variations:'The exact scope, price and time effect for every decision.','client-portal':'A published view that respects your contract model.',team:'Give each person the access their project needs.',pilot:'Review weekly closes and compare pilot measurements with your existing process.',configuration:'Firm branding and modules.' }[view];
+  const title = { 'project-team': 'Project team', 'project-documents': 'Project documents', 'project-details': 'Project details', projects: 'Projects', company: 'Company health', 'field-log': 'Field log', rfis: 'RFIs', tasks: 'Project tasks', billing: 'Subscription billing', onboarding: 'Workspace setup', portfolio: 'Project portfolio', finance: 'Project finance', overview: 'Project overview', attendance: 'Daily attendance', wagebills: 'Weekly wagebills', expenses: 'Site expenses', reports: 'Weekly report', people: 'Your site team', settings: 'Workspace settings',site:'Site & client brief',design:'Drawings & site evidence',boq:'BOQ & allowances',materials:'Materials & site store',variations:'Variations & decisions','client-portal':'Client trust portal',team:'Team & project access',pilot:'Pilot results',configuration:'Firm configuration' }[view];
+  const desc = { 'project-team': 'Responsibilities, progress, timelines and matters needing attention.', 'project-documents': 'The brief, site records, approvals and drawing revisions.', 'project-details': 'The project location, architectural style, area and nature.', projects: 'Your clients and projects, in one place.', company: 'Profit, cash and delivery across your firm.', 'field-log': 'Attendance, expenses, evidence and site actions for the selected week.', rfis: 'Questions, responsible people and due dates.', tasks: 'Open actions, instructions and snagging.', billing: 'Rehearse the firm’s CoreConstruct subscription, from first invoice to renewal.', onboarding: 'Set up your firm and take the first project through a weekly close.', portfolio: 'Ten fictional projects started from 2022 to 2026. Review project records and open each client page.', finance: 'Project costs, client billing and tracked cash.', overview: '', attendance: '', wagebills: '', expenses: '', reports: '', people: 'Keep agreed rates and trade details in one place.', settings: 'Manage your firm, project details and data.',site:'The plot, agreed brief and open project actions.',design:'Issue the right revision. Publish reviewed evidence.',boq:'Connect the BOQ to actual resource costs.',materials:'Order, receive, match and issue with a traceable history.',variations:'The exact scope, price and time effect for every decision.','client-portal':'A published view that respects your contract model.',team:'Give each person the access their project needs.',pilot:'Review weekly closes and compare pilot measurements with your existing process.',configuration:'Firm branding and modules.' }[view];
   const financeReview = canViewProfit(role) ? state.suite.finance.reviews[selected] : undefined;
   const forecast = financeReview ? reviewFigures(financeReview).forecastProfit : null;
   function openAction(item: ActionItem) {
     open('action-details', { actionId: item.id, canClose: office || role === 'architect' || item.owner.toLowerCase() === actor?.email.toLowerCase() || item.owner === actor?.name });
   }
   const firmLabel = demo ? state.firm.split(' · ')[0] : state.firm;
-  const hasContext = !loading && view !== 'billing' && view !== 'portfolio' && view !== 'configuration' && (view !== 'onboarding' || !!project);
+  const hasContext = !loading && !['company', 'projects', 'billing', 'portfolio', 'configuration'].includes(view) && (view !== 'onboarding' || !!project);
   const pendingReview = pendingBills.length + pendingExpenses.length;
   const saveStatus = error ? 'Needs review' : saving ? 'Saving…' : loading ? 'Opening workspace' : !online && outbox.length
     ? `${outbox.length} queued offline` : !online ? 'Offline' : demo ? 'Saved in this browser' : 'Private workspace';
@@ -379,13 +428,15 @@ export default function Workspace() {
   return <div className="app-shell">
     <a className="skip-link" href="#workspace-main">Skip to main content</a>
     <aside id="workspace-navigation" className={'sidebar ' + (menu ? 'is-open' : '')}>
-      <a className="brand" href={demo?.billing ? href('/') : '#'} onClick={e => { if (demo?.billing) return; e.preventDefault(); go('overview'); }} aria-label="CoreConstruct overview">
+      <button className="icon-button ultra-nav-close" onClick={() => setMenu(false)} aria-label="Close navigation"><X size={22} aria-hidden="true" /></button>
+      <a className="brand" href={demo?.billing ? href('/') : '#'} onClick={e => { if (demo?.billing) return; e.preventDefault(); go(visible('company') ? 'company' : 'overview'); }} aria-label="CoreConstruct home">
         <span className="brand-mark" aria-hidden="true"><i /><i /><i /></span><span>Core<span>Construct</span></span>
       </a>
       <div className="workspace-label" title={state.firm}>
         <span className="firm-avatar" aria-hidden="true">{state.firm.split(' ').map(n => n[0]).slice(0, 2).join('')}</span>
         <div><strong>{firmLabel}</strong><span>{demo ? 'Sample workspace' : 'Firm workspace'}</span></div>
       </div>
+      {visible('company') && <nav aria-label="Company navigation"><p className="nav-label">Company</p><button className={view === 'company' ? 'active' : ''} aria-current={view === 'company' ? 'page' : undefined} onClick={() => go('company')}><BarChart3 size={18} aria-hidden="true" /><span>Company health</span></button><button className={view === 'projects' ? 'active' : ''} aria-current={view === 'projects' ? 'page' : undefined} onClick={() => go('projects')}><Building2 size={18} aria-hidden="true" /><span>Projects</span></button></nav>}
       <nav aria-label="Project navigation">
         <p className="nav-label">Project</p>
         {visible('portfolio') ? <button className={view === 'portfolio' ? 'active' : ''} aria-current={view === 'portfolio' ? 'page' : undefined} onClick={() => go('portfolio')}>
@@ -418,7 +469,7 @@ export default function Workspace() {
       </div>
     </aside>
     {menu && <button className="sidebar-shade" onClick={() => setMenu(false)} aria-label="Close navigation" />}
-    <div className="main-shell">
+    <div className="main-shell" inert={menu}>
       <header className="topbar">
         <div className="toolbar-start"><button className="icon-button mobile-menu" onClick={() => setMenu(!menu)} aria-label={menu ? 'Close navigation' : 'Open navigation'} aria-expanded={menu} aria-controls="workspace-navigation"><Menu size={21} aria-hidden="true" /></button>
           <span className="toolbar-firm">{firmLabel}</span></div>
@@ -438,14 +489,14 @@ export default function Workspace() {
               localStorage.setItem('cc-organization', e.target.value);
               sessionStorage.removeItem('cc-field-session');
               setActor(null); setState(normalizeState(emptyState())); setOutbox([]); setDialog(null);
-              setLoading(true); setProjectId(''); setSetupReturn(false); go('overview', ''); void refresh();
+              setLoading(true); setProjectId(''); setSetupReturn(false); go(organizations.find(item => item.id === e.target.value)?.role === 'admin' ? 'company' : 'overview', ''); void refresh();
             }}>{organizations.map(o => <option key={o.id} value={o.id}>{o.id === actor?.organizationId ? state.firm : o.name}</option>)}</select>}
           <span className="save-state" role="status" data-attention={!!error || !online}><i aria-hidden="true" />{saveStatus}</span>
           {!demo && <button className="icon-button toolbar-help" onClick={() => open('guide')} aria-label="Open quick guide"><CircleHelp size={19} /></button>}
         </div>
       </header>
       <main id="workspace-main" tabIndex={-1}>
-        <header className="workspace-header" data-overview={view === 'overview'} data-mobile-entry={!!project && canField}>
+        <header className="workspace-header" data-overview={view === 'overview'} data-company={view === 'company'} data-mobile-entry={!['company', 'projects', 'project-details', 'project-documents', 'project-team'].includes(view) && !!project && canField}>
           {hasContext && <div className="project-bar">
             <div className="project-selection">
               <span className="project-icon" aria-hidden="true"><Building2 size={20} /></span>
@@ -456,7 +507,10 @@ export default function Workspace() {
               {role === 'admin' && <button className="icon-button" onClick={() => open('project')} aria-label="Add another project"><Plus size={17} /></button>}
               {project?.location && <span className="location"><MapPin size={15} aria-hidden="true" />{project.location}</span>}
             </div>
-            {view !== 'finance' && <div className="week-picker" aria-label="Reporting week">
+            {view === 'overview' && canReadCosts ? <DashboardRangePicker range={chartRange || { start: addDays(week, -35), end }} onApply={range => {
+              setChartRange(range); const address = new URL(window.location.href); address.searchParams.set('from', range.start); address.searchParams.set('to', range.end);
+              window.history.pushState(window.history.state, '', address.pathname + address.search);
+            }} /> : view !== 'finance' && view !== 'project-details' && view !== 'project-documents' && view !== 'project-team' && <div className="week-picker" aria-label="Reporting week">
               <button className="icon-button" onClick={() => setWeek(addDays(week, -7))} aria-label="Previous week"><ChevronRight className="flip" size={18} /></button>
               <label className="ultra-week-control" title={fullDate(week) + ' – ' + fullDate(end)}><CalendarDays size={18} aria-hidden="true" /><span className="ultra-week-long">{fullDate(week)} – {displayDate(end)}</span><span className="ultra-week-short">{displayDate(week)} – {displayDate(end)}</span><input type="date" aria-label="Choose reporting week" value={week} onChange={event => { if (event.target.value) setWeek(monday(validDate(event.target.value))); }} /></label>
               <button className="icon-button" onClick={() => setWeek(addDays(week, 7))} aria-label="Next week"><ChevronRight size={18} /></button>
@@ -466,21 +520,27 @@ export default function Workspace() {
           <div className="page-heading">
             <div><h1>{view === 'overview' && project ? project.name : title}</h1>{desc && <p>{desc}</p>}</div>
             <div className="heading-actions">
+              {['company', 'projects'].includes(view) && actor?.role === 'admin' && <button className="btn primary new-project-primary" disabled={!online || loading} onClick={() => open('project')}><Plus size={17} aria-hidden="true" />New project</button>}
               {canSetup && setupReturn && view !== 'onboarding' && <button className="btn" onClick={() => go('onboarding')}>Back to workspace setup</button>}
               {view === 'overview' && office && visible('reports') && <button className="btn" onClick={() => go('reports')}><FileText size={16} />View report</button>}
               {view === 'configuration' && <button className="btn" onClick={() => go('settings')}>Back to settings</button>}
-              {!loading && !['billing', 'onboarding', 'portfolio', 'finance', 'settings', 'team', 'configuration'].includes(view) && (office || canField && ['overview', 'rfis', 'tasks', 'site', 'design', 'attendance', 'expenses', 'people'].includes(view))
+              {!loading && !['company', 'projects', 'project-details', 'project-documents', 'project-team', 'billing', 'onboarding', 'portfolio', 'finance', 'settings', 'team', 'configuration'].includes(view) && (office || canField && ['overview', 'field-log', 'rfis', 'tasks', 'site', 'design', 'attendance', 'expenses', 'people'].includes(view))
                 && <button className="btn primary" onClick={() => open(!project ? 'project' : view === 'attendance' ? 'attendance' : view === 'expenses' ? 'expense' : view === 'people' ? 'worker' : view === 'rfis' ? 'rfi' : view === 'tasks' ? 'action-create' : 'quick')}>
                   <Plus size={17} />{!project ? 'Create project' : view === 'attendance' ? 'Record attendance' : view === 'expenses' ? 'Add expense' : view === 'people' ? 'Add worker' : 'New entry'}
                 </button>}
             </div>
           </div>
         </header>
-  {error && <div className="notice error" role="alert"><AlertCircle size={18} /><span>{error}</span>{!demo && <a href="/login" target="_top" className="text-button">Sign in</a>}<button onClick={() => void refresh()}>Refresh</button>{requestKey.current&&<button onClick={()=>{const original=JSON.parse(pendingBody.current);void command(original.type,original.payload,'Previous save confirmed.',pendingAttachments.current);}}>Retry previous save</button>}</div>}
+  {error && (!['project-details', 'project-team'].includes(view) || !project || !!requestKey.current) && <div className="notice error" role="alert"><AlertCircle size={18} /><span>{error}</span>{!demo && <a href="/login" target="_top" className="text-button">Sign in</a>}<button onClick={() => void refresh()}>Refresh</button>{requestKey.current&&<button onClick={()=>{const original=JSON.parse(pendingBody.current);void command(original.type,original.payload,'Previous save confirmed.',pendingAttachments.current);}}>Retry previous save</button>}</div>}
   {loading ? <div className="workspace-loading" role="status" aria-label="Opening your workspace">
     <div aria-hidden="true"><span /><span /><span /></div><p>Opening your workspace…</p>
   </div> : <>
     {outbox.length>0&&<section className="offline-inbox"><div><strong>{outbox.length} site draft{outbox.length===1?'':'s'} on this device</strong><p>Pending drafts are not server-approved records. Conflicts stay here for review.</p></div><button className="btn primary" disabled={!online||saving||!!requestKey.current} onClick={()=>void syncInbox()}>{syncing?'Syncing…':'Sync drafts'}</button><button className="btn" onClick={()=>download('coreconstruct-offline-drafts-'+dateKey()+'.json',JSON.stringify(outbox.map(i=>({...i,attachments:i.attachments.map(a=>({name:a.name,field:a.field,category:a.category,uploadedId:a.uploadedId}))})),null,2),'application/json')}>Export draft details</button>{outbox.filter(i=>i.status==='needs-review').map(i=><article key={i.key} className="offline-conflict"><p>{i.command.type}: {i.error}. Review the latest record before creating a corrected entry.</p><details><summary>Review queued values</summary><pre style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{JSON.stringify(i.command.payload,null,2)}</pre></details>{i.attachments.map((a,n)=><button key={n} className="btn small" onClick={()=>{const url=URL.createObjectURL(a.file),link=document.createElement('a');link.href=url;link.download=a.name;link.click();URL.revokeObjectURL(url);}}>Save attachment: {a.name}</button>)}<button className="btn small" onClick={async()=>{if(!confirm('Remove this local draft after reviewing it? Save any attachments first.'))return;await removePending(i.key);if(actor)setOutbox(await pending(actor.id,actor.organizationId));}}>Remove reviewed draft</button></article>)}</section>}
+    {view === 'projects' && actor?.role === 'admin' && <ProjectsPanel key={actor.organizationId} projects={state.projects} sampleWorkspace={!!demo} online={online} onCreate={() => open('project')} onOpen={id => { const reportWeek = chooseProject(id); go('overview', id, reportWeek); }} />}
+    {view === 'project-team' && office && (project ? <ProjectTeamPanel key={project.id} project={project} team={state.suite.projectTeam[project.id] || {}} online={online} saving={saving} error={requestKey.current ? '' : error} command={command} onBack={() => go('overview')} /> : <Empty title="Choose a project" text="Select a project to add its team details." />)}
+    {view === 'project-documents' && actor && visible('project-documents') && (project ? <ProjectDocumentsPanel key={project.id} project={project} state={state} actor={actor} role={role} online={online} saving={saving} command={command} onBack={() => go('overview')} /> : <Empty title="Choose a project" text="Select a project to open its documents." />)}
+    {view === 'project-details' && office && (project ? <ProjectDetailsPanel key={project.id} project={project} details={state.suite.projectDetails[project.id] || detailDefaults()} online={online} saving={saving} error={requestKey.current ? '' : error} command={command} onBack={() => go('overview')} /> : <Empty title="Choose a project" text="Select a project to add its location and design details." />)}
+    {view === 'company' && actor?.role === 'admin' && (online ? <CompanyDashboard key={actor.organizationId} state={state} actor={actor} sampleWorkspace={!!demo} onCreate={() => open('project')} onOpen={(id, target) => { const reportWeek = chooseProject(id); go(target, id, reportWeek); }} /> : <Empty title="Connect to view company health" text="Reconnect to load the firm’s financial results and current site updates." />)}
     {view === 'billing' && (canBilling && online
       ? <SubscriptionBillingPanel billing={state.suite.subscriptionBilling} saving={saving} command={command}
         reset={demo?.billing ? () => { if (window.confirm('Clear this browser’s test billing history?')) void demo.reset(); } : undefined} />
@@ -552,6 +612,13 @@ export default function Workspace() {
     {view==='overview'&&role==='client'&&<section className="panel"><div className="panel-heading"><h2>Your assigned projects</h2></div>{state.projects.map(p=><div className="portal-file" key={p.id}><Building2 size={20}/><div><strong>{p.name}</strong><small>{p.location}</small></div><a className="btn primary" href={href('/client/'+p.id+'?org='+encodeURIComponent(actor?.organizationId||''))}>Open client view</a></div>)}</section>}
     {view==='overview'&&!project&&!canReadCosts&&role!=='client'&&role!=='finance'&&role!=='accounts'&&<section className="panel"><div className="panel-heading"><div><h2>Your project workspace</h2><p>{online?'Assigned records and actions for your role.':'Offline reference view; save supported site entries as drafts.'}</p></div></div><div className="role-dashboard">{['site','design','attendance','materials','reports'].filter(v=>visible(v as View)).map(v=><button className="btn" key={v} onClick={()=>go(v as View)}>{nav.find(n=>n.id===v)?.label||v}<ArrowRight size={14}/></button>)}</div></section>}
     {view === 'overview' && canReadCosts && <>
+      {project && office && <section className="panel project-setup-next"><div><span className="project-planning-label">Planning</span><h2>Your project is ready</h2><p>Manage your project details, documents, team and program.</p></div><div className="project-planning-actions" role="group" aria-label="Project planning">
+        <button className="btn" disabled={!online || saving} onClick={() => go('project-details')}>Project details</button>
+        <button className="btn" disabled={!online || saving} onClick={() => go('project-documents')}>Project documents</button>
+        <button className="btn" disabled={!online || saving} onClick={() => go('project-team')}>Project team</button>
+        <button className="btn" onClick={() => go('site')}>Project program</button>
+      </div></section>}
+      {project && office && (project.status !== undefined || project.phase !== undefined) && <ProjectProfile project={project} details={state.suite.projectDetails[project.id]} disabled={!online || saving} onEdit={openSetupProject} />}
       {!project && <div className="welcome-banner"><div><Badge tone="green">LET’S GET YOUR FIRST SITE IN SYNC</Badge><h2>A clearer week starts here.</h2><p>Add one project, bring in your team and turn site records into a dependable weekly close.</p><div className="welcome-actions"><button className="btn primary" onClick={() => open('project')}>Set up first project <ArrowRight size={16} /></button><button className="text-button" disabled={saving} onClick={() => void loadSampleProjects()}>Explore sample projects <ArrowUpRight size={14} /></button></div></div><div className="welcome-visual" aria-hidden="true"><div className="building-line b1" /><div className="building-line b2" /><div className="building-line b3" /><span className="floating-check"><CheckCircle2 size={23} /></span><span className="visual-label">ONE PROJECT. ONE CLEAR PICTURE.</span></div></div>}
       {project && <ProjectPosition state={state} project={project} role={role} openFinance={() => go('finance')} />}
       {project && forecast !== null && <section className="project-forecast" data-loss={forecast < 0}>
@@ -561,11 +628,11 @@ export default function Workspace() {
         <button className="btn" onClick={() => go('finance')}>Open Project finance <ArrowRight size={16} /></button>
       </section>}
       {project && <div className="dashboard-grid ultra-dashboard-grid">
-        <CostOverview key={selected + ':' + week} state={state} projectId={selected} week={week} />
+        <CostOverview key={selected + ':' + week + ':' + chartRange?.start + ':' + chartRange?.end} state={state} projectId={selected} week={week} range={chartRange || undefined} />
         {canField && <div className="ultra-work-stack"><FieldWork actions={projectActions} kind="rfi" openItem={openAction} viewAll={() => go('rfis')} add={() => open('rfi')} />
           <FieldWork actions={projectActions} kind="task" openItem={openAction} viewAll={() => go('tasks')} add={() => open('action-create')} /></div>}
       </div>}
-      <div className="dashboard-grid lower-grid"><section className="panel"><div className="panel-heading"><div><h2>This week on site</h2><p>{displayDate(week)} – {displayDate(end)}</p></div><button className="text-button" onClick={() => go('attendance')}>View attendance <ArrowUpRight size={14} /></button></div><div className="site-stats"><div><strong>{new Set(attendance.map(a => a.workerId)).size}<span>workers</span></strong><small>Recorded this week</small></div><div><strong>{attendance.reduce((n, a) => n + a.units / 2, 0)}<span>days</span></strong><small>Total person-days</small></div><div><strong>{kes(weekRows.reduce((n, a) => n + a.grossCents, 0))}</strong><small>Value before advances</small></div></div><div className="weekday-bars">{Array.from({ length: 7 }, (_, d) => { const day = addDays(week, d), total = state.attendance.filter(a => a.projectId === selected && a.date === day).reduce((n, a) => n + a.units / 2, 0); return <div key={day}><div><i style={{ height: `${total ? Math.max(10, total / Math.max(activeWorkers.length, 1) * 100) : 3}%` }} /></div><span>{['M', 'T', 'W', 'T', 'F', 'S', 'S'][d]}</span><small>{total || '—'}</small></div>; })}</div></section><section className="panel"><div className="panel-heading"><div><h2>Recent activity</h2><p>Your workspace history</p></div><Clock3 size={18} className="muted" /></div>{audit.length ? <div className="activity-list">{audit.slice(0, 4).map(a => <div key={a.id}><span className="activity-dot" /><div><strong>{a.description}</strong><small>{a.actor} · {displayDate(a.at)}</small></div></div>)}</div> : <div className="activity-placeholder"><FileText size={25} /><p>Your first entry starts the story.<br />Changes and decisions will appear here.</p></div>}</section></div>
+      <div className="dashboard-grid lower-grid"><section className="panel"><div className="panel-heading"><div><h2>This week on site</h2><p>{displayDate(week)} – {displayDate(end)}</p></div>{visible('attendance') && <button className="text-button" onClick={() => go('attendance')}>View attendance <ArrowUpRight size={14} /></button>}</div><div className="site-stats"><div><strong>{new Set(attendance.map(a => a.workerId)).size}<span>workers</span></strong><small>Recorded this week</small></div><div><strong>{attendance.reduce((n, a) => n + a.units / 2, 0)}<span>days</span></strong><small>Total person-days</small></div><div><strong>{kes(weekRows.reduce((n, a) => n + a.grossCents, 0))}</strong><small>Value before advances</small></div></div><div className="weekday-bars">{Array.from({ length: 7 }, (_, d) => { const day = addDays(week, d), total = state.attendance.filter(a => a.projectId === selected && a.date === day).reduce((n, a) => n + a.units / 2, 0); return <div key={day}><div><i style={{ height: `${total ? Math.max(10, total / Math.max(activeWorkers.length, 1) * 100) : 3}%` }} /></div><span>{['M', 'T', 'W', 'T', 'F', 'S', 'S'][d]}</span><small>{total || '—'}</small></div>; })}</div></section><section className="panel"><div className="panel-heading"><div><h2>Recent activity</h2><p>Your workspace history</p></div><Clock3 size={18} className="muted" /></div>{audit.length ? <div className="activity-list">{audit.slice(0, 4).map(a => <div key={a.id}><span className="activity-dot" /><div><strong>{a.description}</strong><small>{a.actor} · {displayDate(a.at)}</small></div></div>)}</div> : <div className="activity-placeholder"><FileText size={25} /><p>Your first entry starts the story.<br />Changes and decisions will appear here.</p></div>}</section></div>
     </>}
     {view === 'overview' && project && canField && !canReadCosts && <div className="ultra-field-dashboard">
       <ProgressCard project={project} />
@@ -576,12 +643,14 @@ export default function Workspace() {
       <div><h2>Needs your review</h2><p>{pendingBills.length} wagebills · {pendingExpenses.length} expenses</p></div>
       <button className="btn" onClick={() => go(pendingBills.length ? 'wagebills' : 'expenses')}>Review submissions <ArrowRight size={17} /></button>
     </section>}
-    {(view === 'rfis' || view === 'tasks') && canField && (project ? <FieldWork key={view + selected}
+    {view === 'field-log' && canField && (project ? <FieldLog key={selected} state={state} projectId={selected} week={week} navigate={go} fileHref={id => href('/api/files/' + encodeURIComponent(id) + '?org=' + encodeURIComponent(actor?.organizationId || ''))} /> : requireProject)}
+    {(view === 'rfis' || view === 'tasks') && canField && (project ? <FieldWork key={actor?.id + ":" + actor?.organizationId + ":" + view + selected}
       actions={projectActions} kind={view === 'rfis' ? 'rfi' : 'task'} full openItem={openAction}
+      storageKey={actor?.id + ':' + actor?.organizationId + ':' + selected + ':' + view + ':filter'} assignedName={actor?.name} assignedEmail={actor?.email}
       add={() => open(view === 'rfis' ? 'rfi' : 'action-create')} /> : requireProject)}
     {portfolio && project && view === 'overview' && <section className="panel portfolio-project-links">
       <div><h2>Project records</h2></div>
-      <div className="row-actions"><button className="btn" onClick={() => go('design')}>Drawings &amp; renders</button>
+      <div className="row-actions">{visible('design') && <button className="btn" onClick={() => go('design')}>Drawings &amp; renders</button>}
         {visible('boq') && <button className="btn" onClick={() => go('boq')}>BOQ &amp; allowances</button>}
         {office && <a className="btn" href={href('/client/' + encodeURIComponent(selected))}>Open client page <ArrowUpRight size={14} /></a>}
       </div>
@@ -612,10 +681,10 @@ export default function Workspace() {
           </button>}
         </div>
       </section>}
-      <article className="report-sheet"><div className="report-header"><div><span className="report-wordmark">CoreConstruct<span>.</span></span><p>{state.firm}</p></div><div><Badge tone={clientCopy ? 'green' : 'neutral'}>{clientCopy ? 'CLIENT COPY' : 'INTERNAL REPORT'}</Badge><p>{displayDate(week)} – {displayDate(end)} {week.slice(0, 4)}</p></div></div><div className="report-title"><p className="eyebrow">WEEKLY PROJECT UPDATE</p><h2>{project.name}</h2><p><MapPin size={14} />{project.location}{project.client && ` · ${project.client}`}</p>{project.demo && <Badge tone="amber">FICTIONAL SAMPLE RECORDS</Badge>}</div><div className="report-progress"><div><span>Reported physical progress</span><strong>{reportingNote?.progress ?? project.progress}%</strong></div><div className="progress-track"><i style={{ width: (reportingNote?.progress ?? project.progress) + '%' }} /></div><p>{reportingNote?.stage || project.stage} · Owner-reported progress; no independent inspection implied.</p></div><div className="report-section"><h3>Work this week</h3><p className="pre-wrap">{reportingNote?.summary || 'No reporting note saved yet. Add the work completed, decisions made and observations from site.'}</p></div>{!clientCopy || project.mode === 'open' ? <div className="report-section"><h3>{clientCopy ? 'Approved project cost position' : 'Internal financial position'}</h3><p className="muted">Cumulative position as of {displayDate(dateKey())}; submitted costs are excluded.</p><div className="report-financial"><div><span>Approved costs</span><strong>{kes(summary.incurred)}</strong></div><div><span>Confirmed payments</span><strong>{kes(summary.cashPaid)}</strong></div><div><span>Balance on approved costs</span><strong>{kes(summary.outstanding)}</strong></div></div>{!clientCopy && <p className="report-footnote">Internal allowance: {kes(project.budgetCents)}. Advances not allocated to approved wagebills: {kes(summary.unallocatedAdvances)}. This is an operational report, not a tax invoice or a full accounting statement.</p>}</div> : <div className="report-section"><h3>Contract information</h3><p>{project.contractCents ? `Recorded contract sum: ${kes(project.contractCents)}.` : 'Contract sum has not been entered.'} This copy contains the progress note and next actions.</p></div>}<div className="report-two-col"><div className="report-section"><h3>Next steps</h3><p className="pre-wrap">{reportingNote?.nextSteps || 'Add next week’s planned work and decisions needed.'}</p></div><div className="report-section"><h3>Decisions and open issues</h3><p className="pre-wrap">{reportingNote?.risks || 'No open issues have been recorded in this reporting note.'}</p></div></div><div className="report-footer"><span>Prepared by {state.firm}</span><span>{reportingNote?.updatedAt ? `Note updated ${displayDate(reportingNote.updatedAt)}` : 'Reporting note not yet saved'}</span></div></article></>)}
+      <article className="report-sheet"><div className="report-header"><div><span className="report-wordmark">CoreConstruct<span>.</span></span><p>{state.firm}</p></div><div><Badge tone={clientCopy ? 'green' : 'neutral'}>{clientCopy ? 'CLIENT COPY' : 'INTERNAL REPORT'}</Badge><p>{displayDate(week)} – {displayDate(end)} {week.slice(0, 4)}</p></div></div><div className="report-title"><p className="eyebrow">WEEKLY PROJECT UPDATE</p><h2>{project.name}</h2><p><MapPin size={14} />{project.location}{project.client && ` · ${project.client}`}</p>{project.demo && <Badge tone="amber">FICTIONAL SAMPLE RECORDS</Badge>}</div><div className="report-progress"><div><span>Reported physical progress</span><strong>{reportingNote?.progress ?? project.progress}%</strong></div><div className="progress-track"><i style={{ width: (reportingNote?.progress ?? project.progress) + '%' }} /></div><p>{reportingNote?.stage || project.stage} · Owner-reported progress; no independent inspection implied.</p></div><div className="report-section"><h3>Work this week</h3><p className="pre-wrap">{reportingNote?.summary || 'No reporting note saved yet. Add the work completed, decisions made and observations from site.'}</p></div>{!clientCopy || project.mode === 'open' ? <div className="report-section"><h3>{clientCopy ? 'Approved project cost position' : 'Internal financial position'}</h3><p className="muted">Cumulative position as of {displayDate(dateKey())}; submitted costs are excluded.</p><div className="report-financial"><div><span>Approved costs</span><strong>{kes(summary.incurred)}</strong></div><div><span>Confirmed payments</span><strong>{kes(summary.cashPaid)}</strong></div><div><span>Balance on approved costs</span><strong>{kes(summary.outstanding)}</strong></div></div>{!clientCopy && <p className="report-footnote">Internal allowance: {projectHasBudget(project) ? kes(project.budgetCents) : 'Not set'}. Advances not allocated to approved wagebills: {kes(summary.unallocatedAdvances)}. This is an operational report, not a tax invoice or a full accounting statement.</p>}</div> : <div className="report-section"><h3>Contract information</h3><p>{project.contractCents ? `Recorded contract sum: ${kes(project.contractCents)}.` : 'Contract sum has not been entered.'} This copy contains the progress note and next actions.</p></div>}<div className="report-two-col"><div className="report-section"><h3>Next steps</h3><p className="pre-wrap">{reportingNote?.nextSteps || 'Add next week’s planned work and decisions needed.'}</p></div><div className="report-section"><h3>Decisions and open issues</h3><p className="pre-wrap">{reportingNote?.risks || 'No open issues have been recorded in this reporting note.'}</p></div></div><div className="report-footer"><span>Prepared by {state.firm}</span><span>{reportingNote?.updatedAt ? `Note updated ${displayDate(reportingNote.updatedAt)}` : 'Reporting note not yet saved'}</span></div></article></>)}
     {view === 'people' && <><div className="section-actions"><p className="muted">{workers.length} people · Daily rates are copied into attendance when recorded.</p><button className="btn primary" onClick={() => open('worker')}><Plus size={16} />Add worker</button></div><section className="panel">{workers.length ? <div className="table-scroll"><table><thead><tr><th>NAME</th><th>TRADE</th><th>AGREED DAILY RATE</th><th>STATUS</th><th>ACTION</th></tr></thead><tbody>{workers.map(w => <tr key={w.id}><td><div className="person-cell"><span className="person-avatar">{w.name.split(' ').map(n => n[0]).slice(0, 2).join('')}</span><strong>{w.name}</strong></div></td><td>{w.trade}</td><td className="strong">{kes(w.rateCents)}</td><td><Badge tone={w.active ? 'green' : 'neutral'}>{w.active ? 'Active' : 'Inactive'}</Badge></td><td><button hidden={!canFinance} className="btn small" onClick={() => open('worker', { ...w, rate: String(w.rateCents / 100) })}>Edit details</button></td></tr>)}</tbody></table></div> : <Empty title="Your team belongs here" text="Start with a name, trade and agreed daily rate. Use your existing process to verify attendance and identity." action={<button className="btn primary" onClick={() => open('worker')}>Add first worker <Plus size={15} /></button>} />}</section><div className="notice subtle"><ShieldCheck size={18} /><span>Worker records track attendance and rates. Login and approval permissions are managed separately in Team access.</span></div></>}
     {view === 'settings' && actor?.role==='admin' && <div className="settings-grid"><section className="panel"><div className="panel-heading"><div><h2>Firm details</h2><p>Used on your reports</p></div><Building2 size={19} /></div><div className="settings-body"><strong>{state.firm}</strong><p>Currency: Kenyan shillings (KES)<br />Reporting dates: Africa/Nairobi<br />Access: {demo ? 'browser demo' : 'signed-in private workspace'}</p><div className="row-actions"><button className="btn" onClick={() => open('firm')}>Edit firm name</button>
-      <button className="btn" onClick={() => go('configuration')}>Appearance and modules</button></div></div></section><section className="panel"><div className="panel-heading"><div><h2>Project details</h2><p>Allowance, reporting mode and progress</p></div><Settings2 size={19} /></div><div className="settings-body">{project ? <><strong>{project.name}</strong><p>{project.location}<br />Internal allowance: {kes(project.budgetCents)}<br />Client mode: {project.mode === 'fixed' ? 'Fixed-price' : 'Open-book'}</p><button className="btn" onClick={() => open('project-edit', { ...project, budget: String(project.budgetCents / 100), contract: String(project.contractCents / 100) })}>Edit project</button></> : <><p>Set up your first project.</p><button className="btn" onClick={() => open('project')}>Create project</button></>}</div></section><WorkspaceBackup key={actor.organizationId} actor={actor} online={online} exportRecords={backup}/>{!portfolio && <section className="panel"><div className="panel-heading"><div><h2>Sample projects</h2><p>Fictional records for testing</p></div><Sparkles size={19} /></div><div className="settings-body"><p>Compare contract values, profit and cash across four projects.</p><button className="btn" disabled={saving || !online} onClick={() => sampleCount >= sampleProjectCount ? go('finance') : void loadSampleProjects()}>{sampleCount >= sampleProjectCount ? 'Compare sample projects' : 'Load sample projects'}</button></div></section>}<section className="panel audit-panel"><div className="panel-heading"><div><h2>Decision history</h2><p>Most recent 25 workspace events</p></div><ShieldCheck size={19} /></div><div className="activity-list">{state.audit.slice(-25).reverse().map(a => <div key={a.id}><span className="activity-dot" /><div><strong>{a.description}</strong><small>{a.actor} · {new Date(a.at).toLocaleString('en-GB', { timeZone: 'Africa/Nairobi' })}</small></div></div>)}{!state.audit.length && <p>No changes recorded yet.</p>}</div></section></div>}
+      <button className="btn" onClick={() => go('configuration')}>Appearance and modules</button></div></div></section><section className="panel"><div className="panel-heading"><div><h2>Project details</h2><p>Allowance, reporting mode and progress</p></div><Settings2 size={19} /></div><div className="settings-body">{project ? <><strong>{project.name}</strong><p>{project.location}<br />Internal allowance: {projectHasBudget(project) ? kes(project.budgetCents) : 'Not set'}<br />Client mode: {project.mode === 'fixed' ? 'Fixed-price' : 'Open-book'}</p><button className="btn" onClick={() => open('project-edit', { ...project, budget: String(project.budgetCents / 100), contract: String(project.contractCents / 100) })}>Edit project</button></> : <><p>Set up your first project.</p><button className="btn" onClick={() => open('project')}>Create project</button></>}</div></section><WorkspaceBackup key={actor.organizationId} actor={actor} online={online} exportRecords={backup}/>{!portfolio && <section className="panel"><div className="panel-heading"><div><h2>Sample projects</h2><p>Fictional records for testing</p></div><Sparkles size={19} /></div><div className="settings-body"><p>Compare contract values, profit and cash across four projects.</p><button className="btn" disabled={saving || !online} onClick={() => sampleCount >= sampleProjectCount ? go('finance') : void loadSampleProjects()}>{sampleCount >= sampleProjectCount ? 'Compare sample projects' : 'Load sample projects'}</button></div></section>}<section className="panel audit-panel"><div className="panel-heading"><div><h2>Decision history</h2><p>Most recent 25 workspace events</p></div><ShieldCheck size={19} /></div><div className="activity-list">{state.audit.slice(-25).reverse().map(a => <div key={a.id}><span className="activity-dot" /><div><strong>{a.description}</strong><small>{a.actor} · {new Date(a.at).toLocaleString('en-GB', { timeZone: 'Africa/Nairobi' })}</small></div></div>)}{!state.audit.length && <p>No changes recorded yet.</p>}</div></section></div>}
     {view==='settings'&&actor?.role==='admin'&&<SuitePanels view="configuration" state={state} actor={actor} project={project} week={week} saving={saving} command={command} refresh={refresh} error={error}/>}
     <footer className="workspace-footer">
       <span>{demo ? 'Fictional records · Changes stay in this browser' : 'CoreConstruct · Private workspace'}</span>
@@ -625,15 +694,15 @@ export default function Workspace() {
       )}
     </footer>
   </>}</main></div>
-  {actor && !loading && <div className="ultra-mobile-dock">
-    {project && canField && !['settings', 'configuration', 'onboarding', 'billing', 'team'].includes(view) && <button className="btn primary ultra-mobile-entry" onClick={() => open('quick')}><Plus size={22} aria-hidden="true" />New entry</button>}
+  {actor && !loading && <div className="ultra-mobile-dock" inert={menu}>
+    {project && canField && !['company', 'projects', 'project-details', 'project-documents', 'project-team', 'settings', 'configuration', 'onboarding', 'billing', 'team'].includes(view) && <button className="btn primary ultra-mobile-entry" onClick={() => open('quick')}><Plus size={22} aria-hidden="true" />New entry</button>}
     <nav aria-label="Mobile navigation">
-      <button aria-current={view === 'overview' ? 'page' : undefined} onClick={() => go('overview')}><LayoutDashboard size={21} aria-hidden="true" /><span>Overview</span></button>
-      {visible('attendance') ? <button aria-current={view === 'attendance' ? 'page' : undefined} onClick={() => go('attendance')}><ClipboardList size={21} aria-hidden="true" /><span>Field log</span></button>
+      <button aria-current={view === (visible('company') ? 'company' : 'overview') ? 'page' : undefined} onClick={() => go(visible('company') ? 'company' : 'overview')}><LayoutDashboard size={21} aria-hidden="true" /><span>{visible('company') ? 'Company' : 'Overview'}</span></button>
+      {visible('company') ? <button aria-current={view === 'projects' ? 'page' : undefined} onClick={() => go('projects')}><Building2 size={21} aria-hidden="true" /><span>Projects</span></button> : visible('field-log') ? <button aria-current={view === 'field-log' ? 'page' : undefined} onClick={() => go('field-log')}><ClipboardList size={21} aria-hidden="true" /><span>Field log</span></button>
         : visible('finance') ? <button aria-current={view === 'finance' ? 'page' : undefined} onClick={() => go('finance')}><Wallet size={21} aria-hidden="true" /><span>Finance</span></button>
           : <button aria-current={view === 'design' ? 'page' : undefined} onClick={() => go('design')}><FileText size={21} aria-hidden="true" /><span>Drawings</span></button>}
       {visible('tasks') && <button aria-current={view === 'tasks' ? 'page' : undefined} onClick={() => go('tasks')}><CheckCircle2 size={21} aria-hidden="true" /><span>Tasks</span></button>}
       <button aria-expanded={menu} aria-controls="workspace-navigation" onClick={() => setMenu(!menu)}><Menu size={21} aria-hidden="true" /><span>More</span></button>
     </nav>
-  </div>}{toast && <div className="toast" role="status"><CheckCircle2 size={18} />{toast}</div>}{dialog && <Modal organizationId={actor?.organizationId} canApprove={canFinance} dialog={dialog} role={role} actorName={actor?.name || user.name} state={state} project={project} workers={activeWorkers} week={week} saving={saving} error={error} close={() => { if (!inflight.current) setDialog(null); }} command={command} open={open} />}</div>;
+  </div>}{toast && <div className="toast" role="status"><CheckCircle2 size={18} />{toast}</div>}{dialog && <Modal organizationId={actor?.organizationId} canApprove={['admin', 'pm'].includes(entryRole) && online} dialog={dialog} role={entryRole} actorName={actor?.name || user.name} state={state} project={entryProject} workers={entryWorkers} week={String(dialog.data?.entryWeek || week)} saving={saving} error={error} close={() => { if (!inflight.current) setDialog(null); }} command={command} open={open} />}</div>;
 }
