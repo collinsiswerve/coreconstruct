@@ -16,6 +16,7 @@ import '../app/company-health.css';
 import '../app/project-creation.css';
 import 'leaflet/dist/leaflet.css';
 import '../app/project-details.css';
+import '../app/project-documents.css';
 
 function PdfDownload({ path, title, filename }: { path: string; title: string; filename: string }) {
   const { request } = useWorkspaceRuntime();
@@ -28,7 +29,7 @@ function PdfDownload({ path, title, filename }: { path: string; title: string; f
     request(path).then(async response => {
       if (!response.ok) {
         const payload = await response.json() as { error?: string };
-        throw new Error(payload.error || 'This PDF is unavailable.');
+        throw new Error(payload.error || 'This file is unavailable.');
       }
       const blob = await response.blob();
       if (!active) return;
@@ -40,8 +41,8 @@ function PdfDownload({ path, title, filename }: { path: string; title: string; f
 
   return <section className="portal-login">
     <h1>{title}</h1>
-    {pdf ? <a className="btn primary" href={pdf} download={filename}>Download PDF</a>
-      : <p role={error ? 'alert' : 'status'}>{error || 'Preparing the PDF…'}</p>}
+    {pdf ? <a className="btn primary" href={pdf} download={filename}>{filename.endsWith('.pdf') ? 'Download PDF' : 'Download file'}</a>
+      : <p role={error ? 'alert' : 'status'}>{error || 'Preparing the file…'}</p>}
   </section>;
 }
 
@@ -53,16 +54,17 @@ function Demo() {
   const receipt = params.get('receipt');
   const receiptPdf = params.get('receiptPdf');
   const drawing = params.get('drawing');
+  const file = params.get('file');
   const activeDocument = drawing?.split(':') ?? [];
   const sample = client ? portfolioProject(client) : undefined;
-  if (!client && !invite && !receipt && !receiptPdf && !drawing) return <Workspace />;
+  if (!client && !invite && !receipt && !receiptPdf && !drawing && !file) return <Workspace />;
   const returnTo = (demo?.onboarding ? demo.onboardingHref : demo?.portfolio?.href) ?? (drawing || client === clientUpdatesSampleId ? "./?view=design" : "./?view=finance");
   const documentName = activeDocument.length === 2 && isPortfolioProject(activeDocument[0])
     ? portfolioProject(activeDocument[0])!.code + '-' + activeDocument[1] + '.pdf'
     : 'coreconstruct-drawing.pdf';
   return <>
     <div className="demo-return"><a href={returnTo}>← {demo?.onboarding ? 'Back to workspace setup' : demo?.portfolio ? 'Back to project portfolio' : 'Back to workspace'}</a><span>Fictional sample records</span></div>
-    {invite ? <JoinClient token={invite} /> : drawing ? <PdfDownload path={'/api/files/' + encodeURIComponent(drawing)} title="Project document" filename={documentName} />
+    {file ? <PdfDownload path={'/api/files/' + encodeURIComponent(file)} title={params.get('filename') || 'Project attachment'} filename={params.get('filename') || 'coreconstruct-attachment'} /> : invite ? <JoinClient token={invite} /> : drawing ? <PdfDownload path={'/api/files/' + encodeURIComponent(drawing)} title="Project document" filename={documentName} />
       : receipt ? <ReceiptStatus id={receipt} org="" />
         : receiptPdf ? <PdfDownload path={'/api/receipts/' + encodeURIComponent(receiptPdf)} title="Sample receipt" filename="coreconstruct-sample-receipt.pdf" />
           : <PortalClient projectId={client!} sampleSummary={sample && { code: sample.code, client: sample.client, start: sample.start, type: sample.type }} />}

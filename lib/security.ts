@@ -1,3 +1,4 @@
+import { canReadDocumentSection, documentRecordProject } from './project-documents';
 import { isSupplierInvoiceCost } from './procurement';
 import { DomainError, paidFor, type Command } from './domain';
 import { detailDefaults, enabled, get, normalizeState, projectFinancials } from './suite';
@@ -9,6 +10,7 @@ import { amountApplied, canViewProfit, canViewProjectFinance, canViewReceiptLedg
 export function projectForCommand(s:SuiteState,c:Command):string|undefined {
  if(c.type.startsWith('subscription.'))return undefined;
  const p=c.payload;
+ if(c.type==='project.document.save'&&p.documentId)return documentRecordProject(s.suite.projectDocuments,p.documentId).projectId;
  if(c.type==='finance.receipt.plan'||c.type==='finance.funding.link')return get(s.suite.receipts,p.receiptId,'Receipt').projectId;
  if(c.type==='finance.funding.reverse'){
    const link=get(s.suite.finance.fundingLinks,p.linkId,'Funding link');
@@ -35,10 +37,10 @@ export function roleFor(actor:Actor,projectId?:string):Role { if(actor.role==='a
 const moduleFor:Record<string,Module>={design:'design',drawing:'design',boq:'boq',opening:'boq',worker:'wages',attendance:'wages',wagebill:'wages',advance:'wages',piecework:'wages',material:'materials',order:'materials',delivery:'materials',stock:'materials',invoice:'materials',variation:'variations',media:'portal',report:'portal',milestone:'portal'};
 const grants:Record<Role,Set<string>>={
  admin:new Set(['*']),
- pm:new Set(['project.update','project.details.update','project.configure','worker.create','worker.register','worker.update','worker.identity.set','attendance.save','attendance.remove','wagebill.submit','wagebill.approve','wagebill.return','advance.create','advance.reverse','piecework.approve','expense.create','expense.revise','expense.approve','expense.return','payment.record','payment.reverse','report.save','report.publish','boq.import','boq.progress','material.create','order.create','order.revise','order.approve','order.return','delivery.submit','delivery.approve','delivery.return','stock.move','stock.return','invoice.submit','invoice.approve','invoice.return','invoice.revise','invoice.reverse','drawing.add','drawing.issue','drawing.publish','drawing.acknowledge','media.capture','media.publish','variation.create','variation.revise','variation.send','variation.withdraw','variation.recordClientDecision','action.create','action.close','milestone.create','milestone.certify']),
+ pm:new Set(['project.document.save','drawing.notes.update','project.update','project.details.update','project.configure','worker.create','worker.register','worker.update','worker.identity.set','attendance.save','attendance.remove','wagebill.submit','wagebill.approve','wagebill.return','advance.create','advance.reverse','piecework.approve','expense.create','expense.revise','expense.approve','expense.return','payment.record','payment.reverse','report.save','report.publish','boq.import','boq.progress','material.create','order.create','order.revise','order.approve','order.return','delivery.submit','delivery.approve','delivery.return','stock.move','stock.return','invoice.submit','invoice.approve','invoice.return','invoice.revise','invoice.reverse','drawing.add','drawing.issue','drawing.publish','drawing.acknowledge','media.capture','media.publish','variation.create','variation.revise','variation.send','variation.withdraw','variation.recordClientDecision','action.create','action.close','milestone.create','milestone.certify']),
  finance:new Set(),
  accounts:new Set(['receipt.issue','receipt.void','finance.bill.record','finance.receipt.plan','finance.funding.link','finance.funding.reverse']),
- architect:new Set(['drawing.add','drawing.issue','drawing.acknowledge','media.capture','action.create','action.close','project.brief.update']),
+ architect:new Set(['project.document.save','drawing.notes.update','drawing.add','drawing.issue','drawing.acknowledge','media.capture','action.create','action.close','project.brief.update']),
  foreman:new Set(['worker.create','worker.register','attendance.save','attendance.remove','wagebill.submit','expense.create','expense.revise','delivery.submit','stock.move','stock.return','drawing.acknowledge','media.capture','action.create','action.close']),
  client:new Set(['variation.decide','design.accept']),
 };
@@ -87,6 +89,7 @@ export function filterState(original:SuiteState,actor:Actor):SuiteState {
  s.reports=ids(s.reports,pid=>roleFor(actor,pid)!=='client').concat(ids(original.reports,pid=>roleFor(actor,pid)==='client').filter(r=>s.suite.publishedWeeks[r.projectId+':'+r.weekStart]===r.updatedAt));s.suite.boq=ids(s.suite.boq,field).map(b=>financial(b.projectId)?b:{...b,clientRateCents:0,allowanceCents:0,labourAllowanceCents:0});s.suite.orders=ids(s.suite.orders,pid=>field(pid)||financial(pid));s.suite.deliveries=ids(s.suite.deliveries,field);s.suite.stock=ids(s.suite.stock,field);s.suite.invoices=ids(s.suite.invoices,financial);
  s.suite.drawings=ids(s.suite.drawings,design).filter(drawing =>
    roleFor(actor, drawing.projectId) !== 'foreman' || drawing.status === 'current');s.suite.media=ids(s.suite.media,design);s.suite.variations=ids(s.suite.variations,pid=>roleFor(actor,pid)!=='client').map(v=>financial(v.projectId)?v:{...v,internalDeltaCents:0,externalEvidence:undefined,decisionNote:undefined});s.suite.receipts=ids(s.suite.receipts,accountOperations);s.suite.milestones=ids(s.suite.milestones,accountOperations);s.suite.actions=ids(s.suite.actions,pid=>roleFor(actor,pid)!=='client');
+ s.suite.projectDocuments=s.suite.projectDocuments.filter(record=>assigned.has(record.projectId)&&canReadDocumentSection(roleFor(actor,record.projectId),record.section));
  s.suite.projectDetails=Object.fromEntries(Object.entries(s.suite.projectDetails).filter(([pid])=>assigned.has(pid)).map(([pid,d])=>[pid,roleFor(actor,pid)==='client'?{...detailDefaults(),latitude:d.latitude,longitude:d.longitude,currency:d.currency,fxKesPerUnit:d.fxKesPerUnit,fxAsOf:d.fxAsOf}:d]));s.suite.identities={};s.suite.commandFingerprints={};s.commandIds=[];if(!staffAllowed)s.suite.materials=[];
  s.suite.piecework=ids(s.suite.piecework,field);s.suite.appliedPiecework={};s.suite.publishedWeeks=Object.fromEntries(Object.entries(s.suite.publishedWeeks).filter(([key])=>assigned.has(key.split(':')[0])));s.suite.designAcceptances=s.suite.designAcceptances.filter(a=>s.suite.drawings.some(d=>d.id===a.drawingId));s.suite.acknowledgements=s.suite.acknowledgements.filter(a=>s.suite.drawings.some(d=>d.id===a.drawingId));
  const receiptIds=new Set(s.suite.receipts.filter(receipt=>receiptLedger(receipt.projectId)).map(receipt=>receipt.id));

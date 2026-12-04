@@ -1,4 +1,5 @@
 'use client';
+import { sameDrawingSeries } from '../lib/project-documents';
 
 import { FileText, Upload } from 'lucide-react';
 import { displayDate } from '../lib/domain';
@@ -20,10 +21,10 @@ export function DrawingRegister({ state, drawings, role, actor, saving, fileUrl,
   function row(drawing: Drawing) {
     const acknowledgements = state.suite.acknowledgements.filter(item => item.drawingId === drawing.id);
     const acknowledged = acknowledgements.some(item => item.userId === actor.id);
-    const latest = !drawings.some(item => item.sheetCode.toLowerCase() === drawing.sheetCode.toLowerCase()
+    const latest = !drawings.some(item => sameDrawingSeries(item, drawing)
       && item.revision > drawing.revision);
     return <tr key={drawing.id}>
-      <th scope="row">{drawing.sheetCode} · {drawing.title}<small className="table-subtext">{drawing.discipline} · {drawing.category}</small></th>
+      <th scope="row">{drawing.sheetCode} · {drawing.title}<small className="table-subtext">{drawing.discipline} · {drawing.category}</small>{drawing.notes && <small className="table-subtext">{drawing.notes}</small>}</th>
       <td>Rev {drawing.revision}{drawing.issuedAt && <small className="table-subtext">Issued {displayDate(drawing.issuedAt)}</small>}</td>
       <td><Badge tone={drawing.status === 'current' ? 'green' : drawing.status === 'draft' ? 'amber' : 'red'}>{drawing.status}</Badge>
         {canIssue && drawing.status === 'current' && <small className="table-subtext">{drawing.published ? 'Published to client' : 'Internal issue'}</small>}</td>
@@ -33,7 +34,7 @@ export function DrawingRegister({ state, drawings, role, actor, saving, fileUrl,
           canIssue ? item.name || 'Project team member' : 'Project team member'} · {displayDate(item.at)}</li>)}</ul>
       </details> : '—'}</td>
       <td><div className="row-actions">
-        <a className="btn small" href={fileUrl(drawing.fileId)} target="_blank" rel="noopener noreferrer"><FileText size={14} />Open PDF</a>
+        <a className="btn small" href={fileUrl(drawing.fileId)} target="_blank" rel="noopener noreferrer"><FileText size={14} />{drawing.contentType?.startsWith('image/') ? 'Open drawing' : 'Open PDF'}</a>
         {drawing.status === 'draft' && canIssue && latest && <button className="btn small primary" disabled={saving}
           onClick={() => void command('drawing.issue', { drawingId: drawing.id }, 'Drawing issued. Previous current revision superseded.')}>Issue revision {drawing.revision}</button>}
         {drawing.status === 'current' && (acknowledged ? <Badge tone="green">Acknowledged by you</Badge>

@@ -4,13 +4,13 @@ CoreConstruct joins design control, site operations and client reporting for a K
 
 [Sign in to the hosted pilot](https://collinsiswerve.github.io/coreconstruct/login/) · [Completion report](docs/COMPLETION_REPORT.md) · [Test guide](docs/PILOT_CHECKLIST.md) · [Technical notes](docs/TECHNICAL_NOTES.md)
 
-The hosted pilot remains owner-private. The application supports team invitations and assigned client accounts, but those people also need permission to enter the hosted Site. An invitation does not change hosting access.
+The hosted pilot is restricted to approved users. The application supports team invitations and assigned client accounts, but those people also need permission to enter the hosted Site. An invitation does not change hosting access.
 
 ## What you can test
 
 - Firm branding, light/dark/sunlight themes, firm presets and non-destructive module switches with project overrides.
 - Project briefs, plot coordinates, navigation, county/LR references, client contacts, reference currency and completion forecasts.
-- A six-folder document vault, discipline/sheet revisions, current/superseded construction issues, stamped downloads, site acknowledgements and exact-revision client design acceptance.
+- Twelve project document sections with attachments and notes, typed or recorded client briefs, and discipline/sheet drawing revisions with current/superseded issues, stamped PDF downloads, site acknowledgements and exact-revision client design acceptance. See [Project documents](docs/PROJECT_DOCUMENTS.md).
 - Daily attendance, full/half days, historical rates, BOQ work items, piece work, advances, wagebill submission, separate approval and confirmed payment records.
 - BOQ CSV imports, measured progress and review signals for rates, labour budgets, purchase commitments and reported GPS evidence.
 - Purchase orders, delivery photo/note review, stock issues/returns/wastage/adjustments/transfers, supplier invoice three-way matching and corrections.
