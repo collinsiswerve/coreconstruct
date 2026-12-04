@@ -19,11 +19,11 @@ export function ProjectsPanel({ projects, sampleWorkspace = false, online = true
     {(samples || sampleWorkspace) && <p className="notice subtle">Fictional sample workspace. These records are separate from your firm’s live projects.</p>}
     {scoped.length ? <>
       <label className="project-search"><Search size={18} aria-hidden="true" /><span className="sr-only">Search projects or clients</span><input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Search projects or clients" /></label>
-      <div className="project-list-filters" role="group" aria-label="Filter projects">{[['all', 'All projects'], ['planning', 'Planning'], ['active', 'On site'], ['complete', 'Complete']].map(([value, label]) => <button key={value} type="button" aria-pressed={filter === value} onClick={() => setFilter(value)}>{label}</button>)}</div>
+      <div className="project-list-filters" role="group" aria-label="Filter projects">{[['all', 'All projects'], ['planning', 'Planning'], ['active', 'Active'], ['complete', 'Complete']].map(([value, label]) => <button key={value} type="button" aria-pressed={filter === value} onClick={() => setFilter(value)}>{label}</button>)}</div>
       <p className="project-list-count" role="status">{shown.length} of {scoped.length} projects</p>
       <div className="project-directory">{shown.map(project => <article key={project.id} className="project-directory-card">
-        <div className="project-directory-top"><Building2 size={21} aria-hidden="true" /><span>{project.progress === 100 ? 'Complete' : project.stage}</span></div>
-        <h2><button type="button" onClick={() => onOpen(project.id)}>{project.name}</button></h2><p className="project-directory-client">{project.client || 'Client not added'}</p><p>{project.location || 'Location not added'}</p>
+        <div className="project-directory-top"><Building2 size={21} aria-hidden="true" /><span>{project.status || (project.progress === 100 ? 'Complete' : project.stage)}</span></div>
+        <h2><button type="button" onClick={() => onOpen(project.id)}>{project.name}</button></h2><p className="project-directory-client">{project.client || 'Client not added'}</p>{project.phase && <p>{project.phase}</p>}<p>{project.location || 'Location not added'}</p>
         <div className="project-directory-progress"><progress max="100" value={project.progress} aria-label={project.name + ' reported progress'} /><span>{project.progress}%</span></div>
         <dl><div><dt>Cost budget</dt><dd>{!online ? 'Connect to view' : projectHasBudget(project) ? kes(project.budgetCents) : 'Not set'}</dd></div><div><dt>Contract</dt><dd>{!online ? 'Connect to view' : project.contractCents ? kes(project.contractCents) : 'Not set'}</dd></div></dl>
       </article>)}</div>

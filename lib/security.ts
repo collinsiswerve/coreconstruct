@@ -69,7 +69,7 @@ export function filterState(original:SuiteState,actor:Actor):SuiteState {
    delete p.opening;
    p.budgetCents=0;
    if(role!=='client')p.contractCents=0;
- }const d=s.suite.projectDetails[p.id];if(d){if(!canViewProfit(role))d.forecastRemainingCents=0;if(!financial(p.id)){d.managementFeeBps=0;if(role==='foreman'){d.clientEmail='';d.clientPhone='';}}}}
+ }const d=s.suite.projectDetails[p.id];if(d){if(!['admin','pm'].includes(role))d.clientGender='';if(!canViewProfit(role))d.forecastRemainingCents=0;if(!financial(p.id)){d.managementFeeBps=0;if(role==='foreman'){d.clientEmail='';d.clientPhone='';}}}}
  const ids=<T extends {projectId:string}>(items:T[],allowed:(pid:string)=>boolean=()=>true)=>items.filter(x=>assigned.has(x.projectId)&&allowed(x.projectId));
  s.attendance=ids(s.attendance,field);s.wagebills=ids(s.wagebills,pid=>field(pid)||canViewProfit(roleFor(actor,pid)));const paidExpenses=new Set(s.payments.filter(payment=>payment.targetType==='expense'&&!payment.reversedAt).map(payment=>payment.targetId));
  s.expenses=ids(s.expenses,pid=>field(pid)||accountOperations(pid)).filter(expense=>{

@@ -68,9 +68,12 @@ function firstProjectDate(state: SuiteState, project: Project) {
 
 function detailsAt(state: SuiteState, projectId: string, asOf: string): ProjectDetails {
   let details = state.suite.projectDetails[projectId] || detailDefaults();
-  const changes = state.audit.filter(event => event.projectId === projectId && event.action === 'project.configure' && dated(event.at) > asOf)
+  const changes = state.audit.filter(event => event.projectId === projectId && (event.action === 'project.configure' || event.action === 'project.update') && dated(event.at) > asOf)
     .sort((a, b) => b.at.localeCompare(a.at));
-  for (const change of changes) if (change.before && typeof change.before === 'object') details = change.before as ProjectDetails;
+  for (const change of changes) if (change.before && typeof change.before === 'object') {
+    if (change.action === 'project.configure') details = change.before as ProjectDetails;
+    else if ('intakeDetails' in change.before) details = change.before.intakeDetails as ProjectDetails;
+  }
   return details;
 }
 

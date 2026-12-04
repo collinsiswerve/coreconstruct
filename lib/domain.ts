@@ -1,6 +1,6 @@
 import type { OpeningBalances } from './opening-balances';
 
-export type Project = { id: string; name: string; location: string; client: string; clientSourceProjectId?: string; budgetPending?: boolean; budgetCents: number; contractCents: number; mode: 'fixed' | 'open'; stage: string; progress: number; demo: boolean; createdAt: string; summary?: string; nextSteps?: string; risks?: string; reportUpdatedAt?: string; sampleWalkthrough?: 'labour-procurement' | 'drawings-client-updates' | 'five-year-portfolio'; opening?: OpeningBalances; openingCash?: Pick<OpeningBalances, 'clientReceivedCents' | 'costsPaidCents'> };
+export type Project = { id: string; name: string; location: string; client: string; clientSourceProjectId?: string; status?: string; phase?: string; budgetPending?: boolean; budgetCents: number; contractCents: number; mode: 'fixed' | 'open'; stage: string; progress: number; demo: boolean; createdAt: string; summary?: string; nextSteps?: string; risks?: string; reportUpdatedAt?: string; sampleWalkthrough?: 'labour-procurement' | 'drawings-client-updates' | 'five-year-portfolio'; opening?: OpeningBalances; openingCash?: Pick<OpeningBalances, 'clientReceivedCents' | 'costsPaidCents'> };
 export const projectHasBudget = (project: Project) => project.budgetPending !== true;
 export type Worker = { id: string; name: string; trade: string; rateCents: number; active: boolean; demo: boolean; sampleProjectId?: string };
 export function workerOnProject(worker: Worker, project: Project) {
@@ -123,12 +123,14 @@ export function applyCommand(original: State, command: Command, actor: string, a
       const quick = p.setup === 'quick';
       const client = quick ? clientForNewProject(s.projects, p) : undefined;
       const x: Project = { id: makeId(), name: text(p.name, 'Project name', 100), location: quick ? optional(p.location, 120) : text(p.location, 'Location', 120), client: client?.name ?? optional(p.client, 100), budgetCents: quick ? 0 : amount(p.budget), contractCents: quick ? 0 : amount(p.contract || '0', true), mode: !quick && p.mode === 'open' ? 'open' : 'fixed', stage: quick ? 'Planning' : 'Site setup', progress: 0, demo: false, createdAt: at,
-        ...(quick ? { budgetPending: true } : {}), ...(client?.source ? { clientSourceProjectId: client.source.clientSourceProjectId || client.source.id } : {}) };
+        ...(quick ? { budgetPending: true, status: p.status ? text(p.status, 'Project status', 80) : '', phase: p.phase ? text(p.phase, 'Project phase', 100) : '' } : {}), ...(client?.source ? { clientSourceProjectId: client.source.clientSourceProjectId || client.source.id } : {}) };
       s.projects.push(x); projectId = x.id; description = `Created ${x.name}`; break;
     }
     case 'project.update': {
       const x = project(); before = { ...x };
       const progress = Number(p.progress); if (!Number.isInteger(progress) || progress < 0 || progress > 100) throw new DomainError('Progress must be a whole number from 0 to 100.');
+      if (p.status !== undefined) x.status = p.status ? text(p.status, 'Project status', 80) : '';
+      if (p.phase !== undefined) x.phase = p.phase ? text(p.phase, 'Project phase', 100) : '';
       x.name = text(p.name, 'Project name', 100); x.location = optional(p.location, 120); const nextClient = optional(p.client, 100); if (nextClient.toLowerCase() !== x.client.toLowerCase()) delete x.clientSourceProjectId; x.client = nextClient;
       if (p.budget !== undefined && String(p.budget).trim()) { x.budgetCents = amount(p.budget); x.budgetPending = false; }
       x.contractCents = amount(p.contract || '0', true); x.mode = p.mode === 'open' ? 'open' : 'fixed'; x.stage = text(p.stage, 'Stage', 80); x.progress = progress; description = `Updated ${x.name}`; break;

@@ -1,16 +1,15 @@
 .new-project-fields { display: grid; gap: 20px; min-width: 0; }
+.app-shell .modal .new-project-fields .field :is(input:not([type="hidden"]), select) { font-size: 1rem; min-height: 48px; width: 100%; min-width: 0; }
+:root[data-theme="site-ultra"] .new-project-fields input[type="date"] { color-scheme: dark; }
+.project-profile { margin-bottom: 24px; }
+.project-profile dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 24px; padding: 0 24px 24px; margin: 0; }
+.project-profile dl > div { min-width: 0; }
+.project-profile dt { color: var(--muted); font-size: .875rem; margin-bottom: 5px; }
+.project-profile dd { color: var(--ink); font-size: 1rem; margin: 0; overflow-wrap: anywhere; }
 .new-project-intro, .new-project-hint { color: var(--muted); font-size: .9375rem; line-height: 1.6; margin: 0; }
 .new-project-hint { font-size: .875rem; }
 .modal-form:has(> .new-project-fields) .modal-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr)); gap: 12px; }
 .modal-form:has(> .new-project-fields) .modal-actions .btn { overflow-wrap: normal; }
-.new-project-client-choice { min-width: 0; border: 0; padding: 0; margin: 0; container: client-choice / inline-size; }
-.new-project-client-choice legend { color: var(--ink); font-size: 1rem; font-weight: 600; margin-bottom: 10px; }
-.new-project-client-choice > div { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-.new-project-client-choice label { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 52px; padding: 12px 14px; border: 1px solid var(--control-line); border-radius: 12px; color: var(--ink); cursor: pointer; font-size: 1rem; }
-.new-project-client-choice label:has(input:checked) { border-color: var(--teal); background: var(--surface-inset); box-shadow: inset 0 0 0 1px var(--teal); }
-.new-project-client-choice label:has(input:disabled) { color: var(--muted); opacity: .65; cursor: default; }
-.new-project-client-choice input { width: 18px; height: 18px; flex-shrink: 0; accent-color: var(--teal); }
-.new-project-client-choice span { min-width: 0; overflow-wrap: anywhere; }
 .projects-panel { display: grid; gap: 20px; min-width: 0; }
 .project-source-choice, .project-list-filters { display: flex; flex-wrap: wrap; gap: 8px; }
 .project-source-choice button, .project-list-filters button { min-height: 44px; padding: 8px 16px; color: var(--muted); font-size: .9375rem; border: 1px solid var(--line); border-radius: 12px; }
@@ -45,6 +44,7 @@
 :root[data-theme="site-ultra"] .app-shell .workspace-header .heading-actions .new-project-primary { display: inline-flex; min-height: 48px; }
 @media (max-width: 1199px) { .project-directory { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 767px) {
+  .project-profile dl { grid-template-columns: minmax(0, 1fr); padding-inline: 20px; }
   :root[data-theme="site-ultra"] .ultra-mobile-dock { container: project-nav / inline-size; }
   :root[data-theme="site-ultra"] .ultra-mobile-dock nav { gap: 4px; }
   :root[data-theme="site-ultra"] .ultra-mobile-dock nav button { padding-inline: 2px; }
@@ -60,5 +60,4 @@
   .project-setup-next .row-actions .btn { flex: 1; min-width: min(100%, 8rem); }
 }
 @container project-nav (max-width: 14rem) { .ultra-mobile-dock nav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@container client-choice (max-width: 22rem) { .new-project-client-choice > div { grid-template-columns: minmax(0, 1fr); } }
-@media (forced-colors: active) { .new-project-client-choice label:has(input:checked) { outline: 2px solid Highlight; } .project-directory-card { border: 1px solid CanvasText; } }
+@media (forced-colors: active) { .project-directory-card { border: 1px solid CanvasText; } }

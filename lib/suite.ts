@@ -1,3 +1,4 @@
+import { projectIntakeDetails } from './project-creation';
 import { applyCommand, assertAfterOpening, DomainError, paidFor, emptyState, moneyToCents, dateKey, addDays, monday, totals, workerOnProject, projectHasBudget, type Command, type State } from './domain';
 import type { Actor, Brand, Delivery, Drawing, LocationEvidence, Module, Modules, OrderLine, ProjectDetails, SuiteData, SuiteState, Variation } from './suite-types';
 import { activeFunding, amountApplied, emptyFinance, linkFunding, openCommitments, receiptTotal, saveFinanceReview, saveReceiptPlan } from './project-finance';
@@ -11,7 +12,7 @@ import { addSampleOperations, operationsSampleId } from './sample-operations';
 import { addSampleFinance } from './sample-finance';
 import { addSampleComparisonProjects, isFinanceSample, sampleProjectCount } from './sample-projects';
 export const moduleDefaults: Modules = { design: true, boq: true, wages: true, materials: true, portal: true, variations: true };
-export const detailDefaults = (): ProjectDetails => ({ geofenceMeters: 150, lrNumber: '', county: '', clientEmail: '', clientPhone: '', clientTimezone: 'Africa/Nairobi', currency: 'KES', fxKesPerUnit: 1, fxAsOf: '', brief: '', startDate: '', plannedCompletion: '', estimatedCompletion: '', forecastRemainingCents: 0, managementFeeBps: 0, modules: {} });
+export const detailDefaults = (): ProjectDetails => ({ geofenceMeters: 150, lrNumber: '', county: '', clientEmail: '', clientPhone: '', clientGender: '', clientManager: '', contractType: '', clientTimezone: 'Africa/Nairobi', currency: 'KES', fxKesPerUnit: 1, fxAsOf: '', brief: '', startDate: '', plannedCompletion: '', estimatedCompletion: '', forecastRemainingCents: 0, managementFeeBps: 0, modules: {} });
 export const emptySuite = (): SuiteData => ({ version: 2, finance: emptyFinance(), pilot: emptyPilot(), subscriptionBilling: emptySubscriptionBilling(), brand: { primary: '#216447', accent: '#b58e42', theme: 'site-ultra', logoFileId: '', kraPin: '', ncaNumber: '', address: '', phone: '', email: '', preset: 'design-build', enforceGps: true, enforceWorkerIdentity: false }, modules: { ...moduleDefaults }, projectDetails: {}, boq: [], materials: [], orders: [], deliveries: [], stock: [], invoices: [], drawings: [], acknowledgements: [], designAcceptances: [], media: [], variations: [], receipts: [], actions: [], milestones: [], sequences: { orders: 0, variations: 0, receipts: 0 }, publishedWeeks: {}, identities: {}, piecework: [], appliedPiecework: {}, commandFingerprints: {} });
 export function normalizeState(value: State | SuiteState): SuiteState { return { ...emptyState(), ...value, suite: { ...emptySuite(), ...('suite' in value ? value.suite : {}), finance: { ...emptyFinance(), ...('suite' in value ? value.suite.finance : {}) }, pilot: { ...emptyPilot(), ...('suite' in value ? value.suite.pilot : {}) }, subscriptionBilling: ('suite' in value && value.suite.subscriptionBilling) || emptySubscriptionBilling() } }; }
 export const fail = (message: string, status = 400): never => { throw new DomainError(message, status); };
@@ -77,10 +78,19 @@ export function executeSuite(original: State | SuiteState, command: Command, act
     if (command.type === 'expense.approve') checkSeparation((get(s.expenses, p.expenseId, 'Expense') as unknown as { submittedById?: string }).submittedById, actor, p);
     if (command.type === 'worker.create' && s.suite.brand.enforceWorkerIdentity) fail('Create the worker with their identity through the protected worker registration form.');
     s = normalizeState(applyCommand(s, command, actor.name, at, id));
-    if (command.type === 'project.create' && p.setup === 'quick' && p.clientMode === 'existing') {
+    if (command.type === 'project.create' && p.setup === 'quick') {
       const created = s.projects.at(-1)!;
-      const source = current.suite.projectDetails[String(p.existingClientProjectId)];
-      if (source) s.suite.projectDetails[created.id] = { ...detailDefaults(), clientEmail: source.clientEmail, clientPhone: source.clientPhone, clientTimezone: source.clientTimezone };
+      const source = p.clientMode === 'existing' ? current.suite.projectDetails[String(p.existingClientProjectId)] : undefined;
+      const contact = source ? { clientEmail: source.clientEmail, clientPhone: source.clientPhone, clientGender: source.clientGender } : {};
+      s.suite.projectDetails[created.id] = { ...detailDefaults(), ...projectIntakeDetails(p, contact), clientTimezone: source?.clientTimezone || 'Africa/Nairobi' };
+    }
+    if (command.type === 'project.update' && p.intakeProfile === '1') {
+      const projectId = String(p.projectId), old = current.suite.projectDetails[projectId] || detailDefaults();
+      const details = { ...old, ...projectIntakeDetails(p, old) };
+      if (details.startDate && [details.plannedCompletion, details.estimatedCompletion].some(date => date && date < details.startDate)) fail('Completion dates cannot precede the start date.');
+      s.suite.projectDetails[projectId] = details;
+      const event = s.audit.at(-1)!;
+      event.before = { ...(event.before as Record<string, unknown>), intakeDetails: old };
     }
     if (command.type === 'wagebill.submit') { const b = s.wagebills.find(b => b.projectId === p.projectId && b.weekStart === p.weekStart)!; b.submittedById = actor.id; }
     if (command.type === 'expense.create' || command.type === 'expense.revise') { const e = command.type === 'expense.revise' ? get(s.expenses, p.expenseId, 'Expense') : s.expenses.at(-1)!; Object.assign(e, { submittedById: actor.id }); }
@@ -116,7 +126,7 @@ export function executeSuite(original: State | SuiteState, command: Command, act
       try{new Intl.DateTimeFormat('en',{timeZone:String(p.clientTimezone||'Africa/Nairobi')});}catch{fail('Enter a valid IANA timezone, for example Africa/Nairobi.');}
       const plannedCompletion = p.plannedCompletion === undefined ? old.plannedCompletion || '' : isoDate(p.plannedCompletion, true);
       if(p.startDate && ((p.estimatedCompletion && String(p.estimatedCompletion) < String(p.startDate)) || (plannedCompletion && plannedCompletion < String(p.startDate)))) fail('Completion dates cannot precede the start date.');
-      s.suite.projectDetails[x.id] = { latitude: lat, longitude: lng, geofenceMeters: radius, lrNumber: optionalText(p.lrNumber, 120), county: optionalText(p.county, 80), clientEmail: optionalText(p.clientEmail, 120).toLowerCase(), clientPhone: optionalText(p.clientPhone, 50), clientTimezone: optionalText(p.clientTimezone, 80) || 'Africa/Nairobi', currency, fxKesPerUnit: fx, fxAsOf: currency === 'KES' ? '' : isoDate(p.fxAsOf), brief: optionalText(p.brief, 6000), startDate: isoDate(p.startDate, true), plannedCompletion, estimatedCompletion: isoDate(p.estimatedCompletion, true), forecastRemainingCents: p.forecastRemaining === undefined || (actor.role !== 'admin' && actor.projectRoles[x.id] !== 'finance') ? old.forecastRemainingCents : cents(p.forecastRemaining || '0', true), managementFeeBps: Math.round(fee * 100), modules: overrides }; description = `Updated plot, brief and financial settings for ${x.name}`; break;
+      s.suite.projectDetails[x.id] = { ...old, ...projectIntakeDetails(p, old), latitude: lat, longitude: lng, geofenceMeters: radius, lrNumber: optionalText(p.lrNumber, 120), county: optionalText(p.county, 80), clientEmail: optionalText(p.clientEmail, 120).toLowerCase(), clientPhone: optionalText(p.clientPhone, 50), clientTimezone: optionalText(p.clientTimezone, 80) || 'Africa/Nairobi', currency, fxKesPerUnit: fx, fxAsOf: currency === 'KES' ? '' : isoDate(p.fxAsOf), brief: optionalText(p.brief, 6000), startDate: isoDate(p.startDate, true), plannedCompletion, estimatedCompletion: isoDate(p.estimatedCompletion, true), forecastRemainingCents: p.forecastRemaining === undefined || (actor.role !== 'admin' && actor.projectRoles[x.id] !== 'finance') ? old.forecastRemainingCents : cents(p.forecastRemaining || '0', true), managementFeeBps: Math.round(fee * 100), modules: overrides }; description = `Updated plot, brief and financial settings for ${x.name}`; break;
     }
     case 'boq.import': {
       const x = project();
