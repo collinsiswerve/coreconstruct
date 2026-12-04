@@ -14,6 +14,8 @@ import '../app/workspace-design.css';
 import '../app/site-ultra.css';
 import '../app/company-health.css';
 import '../app/project-creation.css';
+import 'leaflet/dist/leaflet.css';
+import '../app/project-details.css';
 
 function PdfDownload({ path, title, filename }: { path: string; title: string; filename: string }) {
   const { request } = useWorkspaceRuntime();

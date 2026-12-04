@@ -1,0 +1,42 @@
+.project-details-panel { max-width: 900px; margin-bottom: 24px; }
+.project-details-panel form { padding: 24px; min-width: 0; }
+.project-details-intro { font-size: 1rem; color: var(--muted); line-height: 1.6; margin-bottom: 24px; }
+.project-details-fields { display: grid; gap: 24px; padding: 0; border: 0; min-width: 0; margin: 0; }
+.project-detail-field { min-width: 0; }
+.project-detail-label { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.project-detail-label label { color: var(--ink); font-size: 1rem; font-weight: 650; }
+.field-information { display: inline-grid; place-items: center; color: var(--muted); background: transparent; width: 44px; height: 44px; flex: 0 0 44px; border-radius: 50%; border: 1px solid var(--line); }
+.field-information[aria-expanded="true"] { color: var(--ink); background: var(--surface-inset); border-color: var(--control-line); }
+.project-detail-hint { color: var(--muted); font-size: .9375rem; line-height: 1.6; padding: 12px 14px; margin: 0 0 12px; border: 1px solid var(--line); border-radius: 12px; overflow-wrap: anywhere; }
+.project-detail-hint[hidden] { display: none; }
+.app-shell .project-details-panel :is(input, select) { width: 100%; min-width: 0; min-height: 50px; border: 1px solid var(--control-line); border-radius: 12px; padding: 12px 14px; color: var(--ink); background: var(--surface); font-size: 1rem; }
+.project-pin-editor { margin-top: 16px; min-width: 0; }
+.project-pin-status { display: flex; align-items: center; gap: 8px; color: var(--ink); font-size: .9375rem; margin-bottom: 8px; }
+.project-map-instruction { color: var(--muted); font-size: .875rem; line-height: 1.6; margin: 0 0 12px; }
+.project-map-wrap { position: relative; isolation: isolate; z-index: 0; min-width: 0; margin-bottom: 14px; }
+.project-location-map { height: 320px; width: 100%; min-width: 0; border-radius: 14px; border: 1px solid var(--control-line); background: #dfe8e5; color: #172b25; font-family: inherit; }
+.project-location-map .leaflet-control-zoom a { width: 44px; height: 44px; line-height: 44px; font-size: 24px; color: #172b25; background: #fff; }
+.project-location-map .leaflet-control-attribution { font-family: inherit; font-size: .75rem; color: #172b25; background: #ffffffed; max-width: 100%; white-space: normal; }
+.project-location-map .leaflet-control-attribution a { color: #005d9e; }
+.project-location-map .leaflet-marker-icon:focus-visible { outline: 3px solid #007aff; outline-offset: 4px; }
+.project-map-pin { background: transparent; border: 0; }
+.project-map-message { color: var(--muted); font-size: .875rem; line-height: 1.6; margin: 10px 0; }
+.project-pin-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; }
+.app-shell .project-pin-actions .btn { min-height: 48px; font-size: .9375rem; }
+.project-coordinates { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.project-coordinates label { color: var(--muted); font-size: .9375rem; min-width: 0; }
+.project-coordinates input { display: block; margin-top: 8px; }
+.project-pin-link { min-height: 44px; font-size: .9375rem; margin-top: 8px; }
+.project-details-footer { border-top: 1px solid var(--line); margin-top: 28px; padding-top: 20px; display: grid; gap: 14px; }
+.project-details-footer > p { color: var(--muted); font-size: .875rem; }
+.project-details-footer > div { display: flex; flex-wrap: wrap; gap: 12px; justify-content: flex-end; }
+.app-shell .project-details-footer .btn { min-height: 48px; font-size: 1rem; overflow-wrap: normal; }
+@media (max-width: 767px) {
+  .project-details-panel form { padding: 20px; }
+  .project-location-map { height: 280px; }
+  .project-coordinates { grid-template-columns: minmax(0, 1fr); }
+  .project-pin-actions { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .project-details-footer > div { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .project-details-footer .btn { width: 100%; }
+}
+@media (prefers-reduced-motion: reduce) { .project-location-map * { scroll-behavior: auto; } }

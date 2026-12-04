@@ -4,7 +4,7 @@ The principal can choose **New project** at the top of Company health or Project
 
 ## Planning navigation
 
-The project overview's Planning card provides four actions in order: **Project details**, **Project documents**, **Project team**, and **Project program**. They open the existing project editor, document register, team access screen and site/programme settings respectively. The selected project is retained. The card remains available after a budget is set; existing role and module restrictions still apply. Buttons use a two-column grid with a single-column layout for narrow or enlarged-text views. The content within these destinations will be refined separately.
+The project overview's Planning card provides four actions in order: **Project details**, **Project documents**, **Project team**, and **Project program**. They open the dedicated project-details form, document register, team access screen and site/programme settings respectively. The selected project is retained. The card remains available after a budget is set; existing role and module restrictions still apply. Buttons use a two-column grid with a single-column layout for narrow or enlarged-text views. The content within these destinations will be refined separately.
 
 ## Intake page
 

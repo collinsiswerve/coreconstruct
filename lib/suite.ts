@@ -1,3 +1,4 @@
+import { parseProjectLocation } from './project-location';
 import { projectIntakeDetails } from './project-creation';
 import { applyCommand, assertAfterOpening, DomainError, paidFor, emptyState, moneyToCents, dateKey, addDays, monday, totals, workerOnProject, projectHasBudget, type Command, type State } from './domain';
 import type { Actor, Brand, Delivery, Drawing, LocationEvidence, Module, Modules, OrderLine, ProjectDetails, SuiteData, SuiteState, Variation } from './suite-types';
@@ -105,6 +106,15 @@ export function executeSuite(original: State | SuiteState, command: Command, act
       if(protectedData&&Object.values(s.suite.identities).some(x=>x.fingerprint===protectedData.fingerprint))fail('This worker identity already exists in the firm.');
       s=normalizeState(applyCommand(s,{id:command.id,type:'worker.create',payload:p},actor.name,at,id));s.commandIds.pop();s.audit.pop();
       const worker=s.workers.at(-1)!;if(protectedData)s.suite.identities[worker.id]={...protectedData,verifiedBy:actor.id,verifiedAt:at};description=`Registered ${worker.name}${protectedData?' with encrypted identity metadata':''}`;break;
+    }
+    case 'project.details.update': {
+      const x = project(), old = s.suite.projectDetails[x.id] || detailDefaults();
+      const updated = parseProjectLocation(p, old, x.location);
+      before = { ...old, projectLocation: x.location };
+      x.location = updated.location;
+      s.suite.projectDetails[x.id] = updated.details;
+      description = `Updated location and design details for ${x.name}`;
+      break;
     }
     case 'project.brief.update': {const x=project(),d=s.suite.projectDetails[x.id]||detailDefaults();before={brief:d.brief};d.brief=required(p.brief,'Client brief',6000);s.suite.projectDetails[x.id]=d;description='Updated the project brief';break;}
     case 'brand.update': {
