@@ -17,6 +17,7 @@ import '../app/project-creation.css';
 import 'leaflet/dist/leaflet.css';
 import '../app/project-details.css';
 import '../app/project-documents.css';
+import '../app/project-team.css';
 
 function PdfDownload({ path, title, filename }: { path: string; title: string; filename: string }) {
   const { request } = useWorkspaceRuntime();

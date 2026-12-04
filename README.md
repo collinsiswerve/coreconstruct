@@ -10,6 +10,7 @@ The hosted pilot is restricted to approved users. The application supports team 
 
 - Firm branding, light/dark/sunlight themes, firm presets and non-destructive module switches with project overrides.
 - Project briefs, plot coordinates, navigation, county/LR references, client contacts, reference currency and completion forecasts.
+- A project team page for Architect, Engineer and QS names, progress, timelines, warnings and notes, with Foreman / Builder reserved for the next stage. See [Project team](docs/PROJECT_TEAM.md).
 - Twelve project document sections with attachments and notes, typed or recorded client briefs, and discipline/sheet drawing revisions with current/superseded issues, stamped PDF downloads, site acknowledgements and exact-revision client design acceptance. See [Project documents](docs/PROJECT_DOCUMENTS.md).
 - Daily attendance, full/half days, historical rates, BOQ work items, piece work, advances, wagebill submission, separate approval and confirmed payment records.
 - BOQ CSV imports, measured progress and review signals for rates, labour budgets, purchase commitments and reported GPS evidence.

@@ -1,3 +1,4 @@
+import { consultantSection, parseConsultant } from './project-team';
 import { assertDocumentAccess, documentRecordProject, documentSection, isDrawingSection, sameDrawingSeries, maxDocumentFiles } from './project-documents';
 import { parseProjectLocation } from './project-location';
 import { projectIntakeDetails } from './project-creation';
@@ -15,7 +16,7 @@ import { addSampleFinance } from './sample-finance';
 import { addSampleComparisonProjects, isFinanceSample, sampleProjectCount } from './sample-projects';
 export const moduleDefaults: Modules = { design: true, boq: true, wages: true, materials: true, portal: true, variations: true };
 export const detailDefaults = (): ProjectDetails => ({ geofenceMeters: 150, lrNumber: '', county: '', clientEmail: '', clientPhone: '', clientGender: '', clientManager: '', contractType: '', clientTimezone: 'Africa/Nairobi', currency: 'KES', fxKesPerUnit: 1, fxAsOf: '', brief: '', startDate: '', plannedCompletion: '', estimatedCompletion: '', forecastRemainingCents: 0, managementFeeBps: 0, modules: {} });
-export const emptySuite = (): SuiteData => ({ version: 2, finance: emptyFinance(), pilot: emptyPilot(), subscriptionBilling: emptySubscriptionBilling(), brand: { primary: '#216447', accent: '#b58e42', theme: 'site-ultra', logoFileId: '', kraPin: '', ncaNumber: '', address: '', phone: '', email: '', preset: 'design-build', enforceGps: true, enforceWorkerIdentity: false }, modules: { ...moduleDefaults }, projectDetails: {}, projectDocuments: [], boq: [], materials: [], orders: [], deliveries: [], stock: [], invoices: [], drawings: [], acknowledgements: [], designAcceptances: [], media: [], variations: [], receipts: [], actions: [], milestones: [], sequences: { orders: 0, variations: 0, receipts: 0 }, publishedWeeks: {}, identities: {}, piecework: [], appliedPiecework: {}, commandFingerprints: {} });
+export const emptySuite = (): SuiteData => ({ version: 2, finance: emptyFinance(), pilot: emptyPilot(), subscriptionBilling: emptySubscriptionBilling(), brand: { primary: '#216447', accent: '#b58e42', theme: 'site-ultra', logoFileId: '', kraPin: '', ncaNumber: '', address: '', phone: '', email: '', preset: 'design-build', enforceGps: true, enforceWorkerIdentity: false }, modules: { ...moduleDefaults }, projectDetails: {}, projectDocuments: [], projectTeam: {}, boq: [], materials: [], orders: [], deliveries: [], stock: [], invoices: [], drawings: [], acknowledgements: [], designAcceptances: [], media: [], variations: [], receipts: [], actions: [], milestones: [], sequences: { orders: 0, variations: 0, receipts: 0 }, publishedWeeks: {}, identities: {}, piecework: [], appliedPiecework: {}, commandFingerprints: {} });
 export function normalizeState(value: State | SuiteState): SuiteState { return { ...emptyState(), ...value, suite: { ...emptySuite(), ...('suite' in value ? value.suite : {}), finance: { ...emptyFinance(), ...('suite' in value ? value.suite.finance : {}) }, pilot: { ...emptyPilot(), ...('suite' in value ? value.suite.pilot : {}) }, subscriptionBilling: ('suite' in value && value.suite.subscriptionBilling) || emptySubscriptionBilling() } }; }
 export const fail = (message: string, status = 400): never => { throw new DomainError(message, status); };
 export const required = (v: unknown, name: string, max = 240): string => { const s = String(v ?? '').trim(); if (!s || s.length > max) fail(`${name} is required (maximum ${max} characters).`); return s; };
@@ -107,6 +108,18 @@ export function executeSuite(original: State | SuiteState, command: Command, act
       if(protectedData&&Object.values(s.suite.identities).some(x=>x.fingerprint===protectedData.fingerprint))fail('This worker identity already exists in the firm.');
       s=normalizeState(applyCommand(s,{id:command.id,type:'worker.create',payload:p},actor.name,at,id));s.commandIds.pop();s.audit.pop();
       const worker=s.workers.at(-1)!;if(protectedData)s.suite.identities[worker.id]={...protectedData,verifiedBy:actor.id,verifiedAt:at};description=`Registered ${worker.name}${protectedData?' with encrypted identity metadata':''}`;break;
+    }
+    case 'project.team.update': {
+      const x = project(), section = consultantSection(p.discipline);
+      const role = actor.role === 'admin' ? 'admin' : actor.projectRoles[x.id];
+      if (role !== 'admin' && role !== 'pm') fail('Only the principal or assigned PM can update project team records.', 403);
+      const team = s.suite.projectTeam[x.id] || {}, previous = team[section.id];
+      if (!Number.isInteger(p.expectedVersion) || p.expectedVersion !== (previous?.version || 0)) fail('This team record changed on another device. Reopen this section to review the latest values before saving.', 409);
+      const fields = parseConsultant(p, previous);
+      if (!previous && !Object.values(fields).some(value => value !== undefined && value !== '')) fail('Add a name, progress, timeline, warning or note before saving.');
+      before = previous ? structuredClone(previous) : undefined;
+      s.suite.projectTeam[x.id] = { ...team, [section.id]: { ...fields, version: (previous?.version || 0) + 1, updatedAt: at, updatedBy: actor.name } };
+      description = `Updated ${section.label} details for ${x.name}`; break;
     }
     case 'project.document.save': {
       const existing = p.documentId ? documentRecordProject(s.suite.projectDocuments, p.documentId) : undefined;
